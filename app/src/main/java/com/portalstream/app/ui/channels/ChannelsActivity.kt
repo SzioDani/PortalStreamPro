@@ -806,9 +806,7 @@ class ChannelsActivity : ComponentActivity() {
                                     border = BorderStroke(1.5.dp, neonCyan)
                                 ) {
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(neonCyan.copy(alpha = 0.025f))
+                                        modifier = Modifier.fillMaxSize()
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -841,7 +839,7 @@ class ChannelsActivity : ComponentActivity() {
                                                     cursorBrush = SolidColor(neonCyan),
                                                     textStyle = MaterialTheme.typography.bodySmall.copy(
                                                         fontSize = 13.sp,
-                                                        color = neonCyan
+                                                        color = Color.White
                                                     ),
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
