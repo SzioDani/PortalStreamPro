@@ -183,6 +183,8 @@ class ChannelsActivity : ComponentActivity() {
                 val allChannels = if (localChannels.isNotEmpty()) localChannels else dbChannels
                 val scope = rememberCoroutineScope()
                 var selectedGroup by rememberSaveable { mutableStateOf<String?>(null) }
+                val groupListScrollState = rememberScrollState()
+                var lastSelectedGroup by rememberSaveable { mutableStateOf<String?>(null) }
                 var searchQuery by rememberSaveable { mutableStateOf("") }
                 var showOnlyFavorites by rememberSaveable { mutableStateOf(false) }
                 var showOnlyEpg by rememberSaveable { mutableStateOf(false) }
@@ -738,196 +740,213 @@ class ChannelsActivity : ComponentActivity() {
                         }
                     }
                 }
-
+                
                 if (showGroupDialog) {
-				    Dialog(onDismissRequest = { showGroupDialog = false }) {
-				        Surface(
-				            modifier = Modifier
-				                .fillMaxWidth(0.88f)
-				                .wrapContentHeight(),
-				            shape = RoundedCornerShape(24.dp),
-				            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(2.dp, Color(0xFF00E5FF)) // 👈 Bordo neon ciano brillante
-				        ) {
-				            Column(
-				                modifier = Modifier
-				                    .padding(20.dp)
-				                    .verticalScroll(rememberScrollState()),
-				                verticalArrangement = Arrangement.spacedBy(14.dp)
-				            ) {
-				                // Intestazione del Dialog
-				                Row(verticalAlignment = Alignment.CenterVertically) {
-				                    Icon(
-                                        Icons.Default.List, 
-                                        contentDescription = null, 
+                    val filteredGroups = remember(allGroups, groupSearchQuery, favoriteGroups) {
+                        val query = groupSearchQuery.trim()
+                        val baseList = if (query.isBlank()) allGroups
+                        else allGroups.filter { it.contains(query, ignoreCase = true) }
+                        baseList.sortedWith(
+                            compareByDescending<String> { favoriteGroups.contains(it) }
+                                .thenBy { it.lowercase() }
+                        )
+                    }
+
+                    LaunchedEffect(showGroupDialog, lastSelectedGroup, filteredGroups) {
+                        if (showGroupDialog && lastSelectedGroup != null) {
+                            val index = filteredGroups.indexOf(lastSelectedGroup)
+                            if (index >= 0) {
+                                val approxRowHeightPx = (index * 52f * resources.displayMetrics.density).toInt()
+                                groupListScrollState.scrollTo(approxRowHeightPx.coerceIn(0, groupListScrollState.maxValue))
+                            }
+                        }
+                    }
+
+                    Dialog(onDismissRequest = { showGroupDialog = false }) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth(0.88f)
+                                .wrapContentHeight(),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(2.dp, Color(0xFF00E5FF))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(20.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                // Intestazione del Dialog
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.List,
+                                        contentDescription = null,
                                         tint = colorResource(id = R.color.text_neongreen)
                                     )
-				                    Spacer(modifier = Modifier.width(8.dp))
-				                    Text(
-				                        text = "Seleziona Gruppo",
-				                        style = MaterialTheme.typography.titleMedium,
-				                        fontWeight = FontWeight.Bold
-				                    )
-				                }
-				
-				                Divider(modifier = Modifier.padding(vertical = 2.dp))
-				
-				                // Barra di ricerca della categoria
-				                val neonCyan = Color(0xFF0FF0FC)
-
-								Surface(
-								    modifier = Modifier
-								        .fillMaxWidth()
-								        .height(44.dp),
-								    shape = RoundedCornerShape(12.dp),
-								    color = MaterialTheme.colorScheme.surfaceVariant,
-								    border = BorderStroke(1.5.dp, neonCyan)
-								) {
-								    Box(
-								        modifier = Modifier
-								            .fillMaxSize()
-								            .background(neonCyan.copy(alpha = 0.025f))
-								    ) {
-								        Row(
-								            modifier = Modifier
-								                .fillMaxSize()
-								                .padding(horizontal = 12.dp),
-								            verticalAlignment = Alignment.CenterVertically
-								        ) {
-								            Icon(
-								                imageVector = Icons.Default.Search,
-								                contentDescription = null,
-								                modifier = Modifier.size(18.dp),
-								                tint = neonCyan
-								            )
-								            Spacer(modifier = Modifier.width(8.dp))
-								            Box(
-								                modifier = Modifier.weight(1f),
-								                contentAlignment = Alignment.CenterStart
-								            ) {
-								                if (groupSearchQuery.isEmpty()) {
-								                    Text(
-								                        text = "Cerca categoria...",
-								                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-								                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f)
-								                    )
-								                }
-								                BasicTextField(
-								                    value = groupSearchQuery,
-								                    onValueChange = { groupSearchQuery = it },
-								                    singleLine = true,
-								                    cursorBrush = SolidColor(neonCyan),
-								                    textStyle = MaterialTheme.typography.bodySmall.copy(
-								                        fontSize = 13.sp,
-								                        color = neonCyan
-								                    ),
-								                    modifier = Modifier.fillMaxWidth()
-								                )
-								            }
-								            if (groupSearchQuery.isNotEmpty()) {
-								                IconButton(
-								                    onClick = { groupSearchQuery = "" },
-								                    modifier = Modifier.size(24.dp)
-								                ) {
-								                    Icon(
-								                        imageVector = Icons.Default.Clear,
-								                        contentDescription = "Cancella",
-								                        modifier = Modifier.size(16.dp),
-								                        tint = neonCyan
-								                    )
-								                }
-								            }
-								        }
-								    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Seleziona Gruppo",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
-				
-				                val filteredGroups = remember(allGroups, groupSearchQuery, favoriteGroups) {
-				                    val baseList = if (groupSearchQuery.isBlank()) allGroups
-				                    else allGroups.filter { it.contains(groupSearchQuery, ignoreCase = true) }
-				                    baseList.sortedWith(compareByDescending<String> { favoriteGroups.contains(it) }.thenBy { it })
-				                }
-				
-				                // Lista dei gruppi con feedback visivo al click
-				                Column(
-				                    modifier = Modifier
-				                        .fillMaxWidth()
-				                        .heightIn(max = 260.dp)
-				                        .verticalScroll(rememberScrollState()),
-				                    verticalArrangement = Arrangement.spacedBy(4.dp)
-				                ) {
-				                    // Opzione "Tutti i Gruppi" con effetto ripple/colore al tocco
-				                    Surface(
-				                        modifier = Modifier
-				                            .fillMaxWidth()
-				                            .clip(RoundedCornerShape(8.dp))
-				                            .clickable {
-				                                selectedGroup = null
-				                                showOnlyFavorites = false
-				                                showOnlyEpg = false
-				                                showGroupDialog = false
-				                            },
-				                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-				                    ) {
-				                        Row(
+
+                                Divider(modifier = Modifier.padding(vertical = 2.dp))
+
+                                // Barra di ricerca della categoria
+                                val neonCyan = Color(0xFF0FF0FC)
+
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.5.dp, neonCyan)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(neonCyan.copy(alpha = 0.025f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Search,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = neonCyan
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Box(
+                                                modifier = Modifier.weight(1f),
+                                                contentAlignment = Alignment.CenterStart
+                                            ) {
+                                                if (groupSearchQuery.isEmpty()) {
+                                                    Text(
+                                                        text = "Cerca categoria (es. IT)...",
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                                    )
+                                                }
+                                                BasicTextField(
+                                                    value = groupSearchQuery,
+                                                    onValueChange = { groupSearchQuery = it },
+                                                    singleLine = true,
+                                                    cursorBrush = SolidColor(neonCyan),
+                                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                        fontSize = 13.sp,
+                                                        color = neonCyan
+                                                    ),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                            if (groupSearchQuery.isNotEmpty()) {
+                                                IconButton(
+                                                    onClick = { groupSearchQuery = "" },
+                                                    modifier = Modifier.size(24.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = "Cancella",
+                                                        modifier = Modifier.size(16.dp),
+                                                        tint = neonCyan
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Lista dei gruppi con scroll persistente e riposizionamento sull'ultimo gruppo scelto
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 260.dp)
+                                        .verticalScroll(groupListScrollState),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                selectedGroup = null
+                                                lastSelectedGroup = null
+                                                showOnlyFavorites = false
+                                                showOnlyEpg = false
+                                                showGroupDialog = false
+                                            },
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                    ) {
+                                        Row(
                                             modifier = Modifier.padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically
-                                        ){
+                                        ) {
                                             Text(
-                                                text = "Tutti i Gruppi", 
-                                                style = MaterialTheme.typography.bodyMedium, 
+                                                text = "Tutti i Gruppi",
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold
                                             )
-				                        }
-				                    }
-				
-				                    Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-				
-				                    // Elementi della lista filtrata
+                                        }
+                                    }
+
+                                    Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
                                     filteredGroups.forEach { group ->
-				                        val isFavGroup = favoriteGroups.contains(group)
-				                        Surface(
-				                            modifier = Modifier
-				                                .fillMaxWidth()
-				                                .clip(RoundedCornerShape(8.dp))
-				                                .clickable {
-				                                    selectedGroup = group
-				                                    showOnlyFavorites = false
-				                                    showOnlyEpg = false
-				                                    showGroupDialog = false
-				                                },
-				                            color = Color.Transparent
-				                        ) {
-				                            Row(
-				                                modifier = Modifier
-				                                    .fillMaxWidth()
-				                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-				                                verticalAlignment = Alignment.CenterVertically,
-				                                horizontalArrangement = Arrangement.SpaceBetween
-				                            ) {
-				                                Text(
-				                                    text = group.ifBlank { "Generale" },
-				                                    style = MaterialTheme.typography.bodyMedium,
-				                                    modifier = Modifier.weight(1f)
-				                                )
-				                                IconButton(
-				                                    onClick = {
-				                                        val newFavs = if (isFavGroup) favoriteGroups - group else favoriteGroups + group
+                                        val isFavGroup = favoriteGroups.contains(group)
+                                        val isSelected = group == selectedGroup
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    selectedGroup = group
+                                                    lastSelectedGroup = group
+                                                    showOnlyFavorites = false
+                                                    showOnlyEpg = false
+                                                    showGroupDialog = false
+                                                },
+                                            color = if (isSelected) Color(0xFF00E5FF).copy(alpha = 0.14f) else Color.Transparent
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = group.ifBlank { "Generale" },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (isSelected) Color(0xFF00E5FF) else MaterialTheme.colorScheme.onSurface,
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        val newFavs = if (isFavGroup) favoriteGroups - group else favoriteGroups + group
                                                         favoriteGroups = newFavs
-				                                        prefs.edit().putStringSet("favorite_groups", newFavs).apply()
-				                                    },
-				                                    modifier = Modifier.size(32.dp)
-				                                ) {
-				                                    Icon(
-				                                        imageVector = if (isFavGroup) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-				                                        contentDescription = null,
-				                                        tint = if (isFavGroup) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant,
-				                                        modifier = Modifier.size(18.dp)
-				                                    )
-				                                }
-				                            }
-				                        }
-				                    }
-				                }
+                                                        prefs.edit().putStringSet("favorite_groups", newFavs).apply()
+                                                    },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isFavGroup) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                        contentDescription = null,
+                                                        tint = if (isFavGroup) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }                 
 				
 				                Spacer(modifier = Modifier.height(4.dp))
 				
