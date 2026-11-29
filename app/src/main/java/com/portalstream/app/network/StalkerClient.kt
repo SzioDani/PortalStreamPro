@@ -12,6 +12,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import android.util.JsonReader
+import android.util.JsonToken
+import okhttp3.ResponseBody
+import java.io.InputStreamReader
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -383,6 +387,32 @@ object StalkerClient {
         return client.newCall(reqBuilder.build()).execute().use { response ->
             val body = response.body?.string().orEmpty()
             response.code to body
+        }
+    }
+    
+    private fun <T> executeStalkerStream(
+        url: String,
+        userAgent: String,
+        xUserAgent: String,
+        referer: String,
+        cookie: String,
+        token: String,
+        useBearerHeader: Boolean = true,
+        block: (code: Int, body: ResponseBody?) -> T
+    ): T {
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .addHeader("User-Agent", userAgent)
+            .addHeader("X-User-Agent", xUserAgent)
+            .addHeader("Referer", referer)
+            .addHeader("Cookie", cookie)
+
+        if (useBearerHeader && token.isNotBlank()) {
+            reqBuilder.addHeader("Authorization", "Bearer $token")
+        }
+
+        return client.newCall(reqBuilder.build()).execute().use { response ->
+            block(response.code, response.body)
         }
     }
 
@@ -767,7 +797,7 @@ object StalkerClient {
             val channelsUrl = "${session.baseUrl}?type=itv&action=get_all_channels&JsHttpRequest=1-xml&token=${session.token}"
             Log.d(TAG, "📤 [Richiesta Canali URL] -> $channelsUrl")
 
-            val (code, responseBody) = executeStalkerGet(
+            var channels = executeStalkerStream(
                 url = channelsUrl,
                 userAgent = userAgent,
                 xUserAgent = xUserAgent,
@@ -775,13 +805,10 @@ object StalkerClient {
                 cookie = session.cookie,
                 token = session.token,
                 useBearerHeader = session.useBearerHeader
-            )
-            checkHttpResponseCode(code)
-
-            Log.d(TAG, "📥 [Risposta Canali Grezza - primi 500 char] -> ${responseBody.take(500)}")
-
-            var channels = parseChannels(responseBody, categoriesMap)
-            Log.d(TAG, "📊 Canali parsati con get_all_channels: ${channels.size}")
+            ) { code, body ->
+                checkHttpResponseCode(code)
+                parseChannelsStream(body, categoriesMap)
+            }
 
             if (channels.isEmpty()) {
                 Log.w(TAG, "⚠️ Nessun canale trovato con get_all_channels, provo fallback get_ordered_channels...")
@@ -1167,7 +1194,7 @@ object StalkerClient {
         val url = "$baseUrl?type=itv&action=get_ordered_channels&genre=0&JsHttpRequest=1-xml&token=$token"
 
         try {
-            val (_, body) = executeStalkerGet(
+            return executeStalkerStream(
                 url = url,
                 userAgent = userAgent,
                 xUserAgent = xUserAgent,
@@ -1175,10 +1202,10 @@ object StalkerClient {
                 cookie = cookie,
                 token = token,
                 useBearerHeader = useBearerHeader
-            )
-            if (body.isBlank()) return emptyList()
-
-            return parseChannels(body, categoriesMap)
+            ) { code, body ->
+                checkHttpResponseCode(code)
+                parseChannelsStream(body, categoriesMap)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Errore fallback Stalker", e)
         }
@@ -1228,6 +1255,143 @@ object StalkerClient {
             Log.e(TAG, "Errore parse canali Stalker", e)
         }
         return channels
+    }
+    
+    private fun parseChannelsStream(
+        responseBody: ResponseBody?,
+        categoriesMap: Map<String, String>
+    ): List<Channel> {
+        val stream = responseBody?.byteStream() ?: return emptyList()
+        val channels = mutableListOf<Channel>()
+        var index = 0
+
+        try {
+            JsonReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+                if (reader.peek() != JsonToken.BEGIN_OBJECT) return emptyList()
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    when (name) {
+                        "js" -> {
+                            when (reader.peek()) {
+                                JsonToken.BEGIN_ARRAY -> readChannelArray(reader, categoriesMap, channels) { index++ }
+                                JsonToken.BEGIN_OBJECT -> {
+                                    reader.beginObject()
+                                    while (reader.hasNext()) {
+                                        if (reader.nextName() == "data" && reader.peek() == JsonToken.BEGIN_ARRAY) {
+                                            readChannelArray(reader, categoriesMap, channels) { index++ }
+                                        } else {
+                                            reader.skipValue()
+                                        }
+                                    }
+                                    reader.endObject()
+                                }
+                                else -> reader.skipValue()
+                            }
+                        }
+                        "data" -> {
+                            if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                                readChannelArray(reader, categoriesMap, channels) { index++ }
+                            } else {
+                                reader.skipValue()
+                            }
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Errore stream parse canali Stalker", e)
+        }
+        return channels
+    }
+
+    private fun readChannelArray(
+        reader: JsonReader,
+        categoriesMap: Map<String, String>,
+        outChannels: MutableList<Channel>,
+        nextIndex: () -> Int
+    ) {
+        reader.beginArray()
+        while (reader.hasNext()) {
+            val idx = nextIndex()
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                reader.skipValue()
+                continue
+            }
+
+            var id = idx.toString()
+            var chName = "Canale $id"
+            var tvGenreId = ""
+            var genreId = ""
+            var cmd = ""
+            var logo = ""
+            var customSid: String? = null
+
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val field = reader.nextName()
+                if (reader.peek() == JsonToken.NULL) {
+                    reader.skipValue()
+                    continue
+                }
+                when (field) {
+                    "id" -> id = reader.nextString()
+                    "name" -> chName = reader.nextString()
+                    "tv_genre_id" -> tvGenreId = reader.nextString()
+                    "genre_id" -> genreId = reader.nextString()
+                    "cmd" -> cmd = reader.nextString()
+                    "cmds" -> {
+                        if (cmd.isBlank() && reader.peek() == JsonToken.BEGIN_ARRAY) {
+                            reader.beginArray()
+                            var firstCmd = true
+                            while (reader.hasNext()) {
+                                if (firstCmd && reader.peek() == JsonToken.BEGIN_OBJECT) {
+                                    firstCmd = false
+                                    reader.beginObject()
+                                    while (reader.hasNext()) {
+                                        if (reader.nextName() == "url" && reader.peek() == JsonToken.STRING) {
+                                            cmd = reader.nextString()
+                                        } else {
+                                            reader.skipValue()
+                                        }
+                                    }
+                                    reader.endObject()
+                                } else {
+                                    reader.skipValue()
+                                }
+                            }
+                            reader.endArray()
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    "logo" -> logo = reader.nextString()
+                    "custom_sid" -> customSid = reader.nextString()
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+
+            val cleanUrl = stripMagPrefix(cmd)
+            if (cleanUrl.isNotBlank()) {
+                val resolvedGenre = tvGenreId.ifBlank { genreId }
+                val categoryName = categoriesMap[resolvedGenre] ?: "Generale"
+                outChannels.add(
+                    Channel(
+                        id = id,
+                        name = chName,
+                        url = cleanUrl,
+                        group = categoryName,
+                        logoUrl = logo,
+                        epgId = customSid,
+                        cmd = cmd.trim()
+                    )
+                )
+            }
+        }
+        reader.endArray()
     }
 
     private fun extractDataArraySicuro(jsonStr: String): JSONArray? {
