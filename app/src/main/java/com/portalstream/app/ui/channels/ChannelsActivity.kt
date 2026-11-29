@@ -336,7 +336,9 @@ class ChannelsActivity : ComponentActivity() {
                                     }
                                     channelDao.deleteChannelsByPlaylist(portalId)
                                     channelDao.deleteChannelsByPrefix("ch_${portalId}_")
-                                    channelDao.insertChannels(validFetched)
+                                    validFetched.chunked(1000).forEach { batch ->
+                                        channelDao.insertChannels(batch)
+                                    }
                                     validFetched
                                 } else {
                                     emptyList()
