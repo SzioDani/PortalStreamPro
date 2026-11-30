@@ -2136,8 +2136,8 @@ class ChannelsActivity : ComponentActivity() {
     ) {
 	    val isDark = isSystemInDarkTheme()
 	    
-	    val containerBgDark = 0xFFC6C8C9
-	    val containerBgLight = 0xFFA3AAB4
+	    val containerBgDark = 0xFFA3AAB4
+	    val containerBgLight = 0xFF9299A2
 	    
 	    val containerBg = if (isDark) Color(containerBgDark) else Color(containerBgLight)
 	    val borderColor = if (isDark) Color(0xFF94A3B8) else Color(0xFFCBD5E1)
