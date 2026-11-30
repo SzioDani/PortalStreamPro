@@ -937,8 +937,8 @@ class ChannelsActivity : ComponentActivity() {
                                                     Icon(
                                                         imageVector = if (isFavGroup) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                                         contentDescription = null,
-                                                        tint = if (isFavGroup) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(18.dp)
+                                                        tint = if (isFavGroup) Color(0xFFFF2DAA) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(22.dp)
                                                     )
                                                 }
                                             }
