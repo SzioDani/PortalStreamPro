@@ -57,7 +57,29 @@ object DttOrder {
         listOf("Company Tv", "COMPANY TV", "Company TV", "Company tv"),
         listOf("Deejay TV", "DEEJAY TV", "Deejay Tv", "Deejay tv"),
         listOf("R101", "r101"),
-        listOf("Radio 105", "radio 105", "Radio 105 Tv", "Radio 105 TV")
+        listOf("Radio 105", "radio 105", "Radio 105 Tv", "Radio 105 TV"),
+        listOf("RSI La 1"),
+        listOf("RSI La 2"),
+        listOf("Sky 1", "Sky Uno", "SKY UNO"),
+        listOf("Sky Serie", "SKY SERIE", "SKY Serie"),
+        listOf("Sky investigation", "SKY Investigation", "SKY INVESTIGATION"),
+        listOf("SKY ATLANTIC", "sky atlantic", "SKY Atlantic"),
+        listOf("zona dazn", "ZONA DAZN", "Zona Dazn"),
+        listOf("Dazn 1", "DAZN 1"),
+        listOf("DAZN 2", "Dazn 2"),
+        listOf("Dazn 3", "DAZN 3"),
+        listOf("Dazn 4", "DAZN 4"),
+        listOf("Sky sport uno", "SKY SPORT UNO", "SKY Sport Uno"),
+        listOf("Sky sport arena", "SKY SPORT ARENA", "Sky Sport Arena"),
+        listOf("Sky sport max", "SKY SPORT MAX", "SKY Sport Max"),
+        listOf("Sky sport motogp", "SKY SPORT MOTOGP", "Sky Sport MotoGP"),
+        listOf("Sky sport f1", "SKY SPORT F1", "SKY Sport F1"),
+        listOf("Sky sport calcio", "SKY SPORT CALCIO", "SKY Sport Calcio"),
+        listOf("Sky sport 1", "Sky Sport 1", "SKY SPORT 1"),
+        listOf("Sky sport 2", "Sky Sport 2", "SKY SPORT 2"),
+        listOf("Sky sport 3", "Sky Sport 3", "SKY SPORT 3"),
+        listOf("Sky sport 4", "Sky Sport 4", "SKY SPORT 4")
+               
     )
 
     private val noiseWords = setOf(
@@ -69,12 +91,12 @@ object DttOrder {
 
     // Tag/prefissi esteri comuni (es. (CH) Rai 1 [IT] HD, [ES], (SE), (TR), ecc.)
     private val foreignCountryRegex = Regex(
-        """(?:^\s*[\[(|]?\s*(ch|es|se|tr|fr|de|uk|us|al|ro|at|be|nl|pt|pl|gr|ru)\s*[\])|:\-]+\s*)|(?:[\[(]\s*(ch|es|se|tr|fr|de|uk|us|al|ro|at|be|nl|pt|pl|gr|ru)\s*[\])])""",
+        """(?:^\s*[\[(|]?\s*(ch|es|se|tr|fr|de|uk|us|al|ro|at|be|nl|pt|pl|gr|ru)\s*[\])|:\-]+\s*)|(?:[\[(]\s*(ch|es|se|tr|fr|de|uk|us|al|ro|at|be|nl|pt|pl|gr|ru|br|fi|no|ua|dk|bg)\s*[\])])""",
         RegexOption.IGNORE_CASE
     )
 
     private val foreignGroupRegex = Regex(
-        """\b(zwitserland|swiss|svizzera|spain|spagna|sweden|svezia|turkey|turchia|france|francia|germany|germania|uk|united kingdom|usa|albania|romania)\b""",
+        """\b(zwitserland|swiss|svizzera|spain|spagna|sweden|svezia|turkey|turchia|france|francia|germany|germania|uk|united kingdom|usa|albania|romania|brasil|ua-ochobhi|norway|finland|børn)\b""",
         RegexOption.IGNORE_CASE
     )
 
