@@ -1023,7 +1023,7 @@ class ChannelsActivity : ComponentActivity() {
                             }
 
                             val isSearching = searchQuery.isNotEmpty()
-                            val searchBarBg = if (darkTheme) Color(0xFF161922) else Color(0xFF0F172A)
+                            val searchBarBg = if (darkTheme) Color(0xFF161922) else Color(0xFF0B101B)
                             val searchBarBorder = if (isSearching) {
                                 Color(0xFF00E5FF)
                             } else {
