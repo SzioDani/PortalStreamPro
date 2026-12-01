@@ -743,9 +743,15 @@ class ChannelsActivity : ComponentActivity() {
                 
                 if (showGroupDialog) {
                     val filteredGroups = remember(allGroups, groupSearchQuery, favoriteGroups) {
-                        val query = groupSearchQuery.trim()
-                        val baseList = if (query.isBlank()) allGroups
-                        else allGroups.filter { it.contains(query, ignoreCase = true) }
+                    val query = groupSearchQuery.trim()
+                        val baseList = if (query.isBlank()) {
+                            allGroups
+                        } else if (query.length == 2) {
+                            val tokenRegex = Regex("""(^|[^A-Za-z0-9])${Regex.escape(query)}([^A-Za-z0-9]|$)""", RegexOption.IGNORE_CASE)
+                            allGroups.filter { tokenRegex.containsMatchIn(it.trim()) }
+                        } else {
+                            allGroups.filter { it.contains(query, ignoreCase = true) }
+                        }
                         baseList.sortedWith(
                             compareByDescending<String> { favoriteGroups.contains(it) }
                                 .thenBy { it.lowercase() }
