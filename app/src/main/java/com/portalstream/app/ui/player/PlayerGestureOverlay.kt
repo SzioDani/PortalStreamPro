@@ -224,3 +224,4 @@ fun PlayerGestureOverlay(
             }
         }
     }
+}
