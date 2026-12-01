@@ -5,6 +5,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -16,19 +18,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 private enum class GestureType { NONE, BRIGHTNESS, VOLUME }
@@ -48,7 +51,6 @@ fun PlayerGestureOverlay(
     var activeGesture by remember { mutableStateOf(GestureType.NONE) }
     var gesturePercent by remember { mutableIntStateOf(0) }
 
-    // Accumulatori float per rendere lo scorrimento fluido
     var brightnessFloat by remember { mutableFloatStateOf(-1f) }
     var volumeFloat by remember { mutableFloatStateOf(-1f) }
 
@@ -97,7 +99,6 @@ fun PlayerGestureOverlay(
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
                         val height = containerSize.height.coerceAtLeast(1).toFloat()
-                        // Scorrendo verso l'alto dragAmount è negativo -> aumentiamo il valore
                         val delta = (-dragAmount / (height * 0.75f))
 
                         when (activeGesture) {
@@ -127,12 +128,26 @@ fun PlayerGestureOverlay(
                 )
             }
     ) {
-        // Indicatore centrale non invasivo con icone vettoriali
+        val isBrightness = activeGesture == GestureType.BRIGHTNESS
+        val accentColor = if (isBrightness) Color(0xFF0FF0FC) else Color(0xFF00FF66)
+        val alignment = if (isBrightness) {
+            Alignment.CenterStart
+        } else {
+            Alignment.CenterEnd
+        }
+        val horizontalPadding = if (isBrightness) {
+            Modifier.padding(start = 28.dp)
+        } else {
+            Modifier.padding(end = 28.dp)
+        }
+
         AnimatedVisibility(
             visible = activeGesture != GestureType.NONE,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center)
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(180)),
+            modifier = Modifier
+                .align(alignment)
+                .then(horizontalPadding)
         ) {
             val icon = when (activeGesture) {
                 GestureType.BRIGHTNESS -> when {
@@ -148,41 +163,64 @@ fun PlayerGestureOverlay(
                 GestureType.NONE -> Icons.Default.VolumeUp
             }
 
-            val label = if (activeGesture == GestureType.BRIGHTNESS) "Luminosità" else "Volume"
+            val animatedFraction by animateFloatAsState(
+                targetValue = (gesturePercent / 100f).coerceIn(0f, 1f),
+                animationSpec = tween(durationMillis = 80),
+                label = "vertical_bar_fraction"
+            )
 
             Column(
                 modifier = Modifier
-                    .width(170.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xCC0F172A))
-                    .border(1.dp, Color(0xFF00E5FF).copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .width(64.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(Color(0xE60B0F19))
+                    .border(1.5.dp, accentColor.copy(alpha = 0.75f), RoundedCornerShape(32.dp))
+                    .padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = label,
-                    tint = Color(0xFF00E5FF),
-                    modifier = Modifier.size(34.dp)
+                    contentDescription = if (isBrightness) "Luminosità" else "Volume",
+                    tint = accentColor,
+                    modifier = Modifier.size(26.dp)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "$label  $gesturePercent%",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
+
                 Spacer(modifier = Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = gesturePercent / 100f,
+
+                // Bilanciere verticale riempito dal basso verso l'alto
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = Color(0xFF00E5FF),
-                    trackColor = Color.White.copy(alpha = 0.2f)
+                        .width(14.dp)
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(7.dp)),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(animatedFraction)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        accentColor.copy(alpha = 0.65f),
+                                        accentColor
+                                    )
+                                )
+                            )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "$gesturePercent%",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
     }
-}
