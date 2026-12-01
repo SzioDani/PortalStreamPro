@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -24,14 +25,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import kotlin.math.roundToInt
 
 private enum class GestureType { NONE, BRIGHTNESS, VOLUME }
@@ -46,9 +54,16 @@ fun PlayerGestureOverlay(
     val audioManager = remember(activity) {
         activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    val sideMargin = if (isLandscape) 28.dp else 14.dp
+    val sliderBarHeight = if (isLandscape) 156.dp else 124.dp
+    val sliderGlowRadius = if (isLandscape) 14.dp else 10.dp
 
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var activeGesture by remember { mutableStateOf(GestureType.NONE) }
+    var displayedGesture by remember { mutableStateOf(GestureType.BRIGHTNESS) }
     var gesturePercent by remember { mutableIntStateOf(0) }
 
     var brightnessFloat by remember { mutableFloatStateOf(-1f) }
@@ -66,15 +81,20 @@ fun PlayerGestureOverlay(
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
+                var lockedGesture = GestureType.NONE
+
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
                         val width = containerSize.width.coerceAtLeast(1)
                         val isLeftSide = offset.x < (width / 2f)
 
-                        if (isLeftSide) {
-                            activeGesture = GestureType.BRIGHTNESS
+                        lockedGesture = if (isLeftSide) GestureType.BRIGHTNESS else GestureType.VOLUME
+                        displayedGesture = lockedGesture
+                        activeGesture = lockedGesture
+
+                        if (lockedGesture == GestureType.BRIGHTNESS) {
                             val currentAttr = activity.window.attributes.screenBrightness
-                            brightnessFloat = if (currentAttr in 0.01f..1.0f) {
+                            val startBrightness = if (currentAttr in 0.01f..1.0f) {
                                 currentAttr
                             } else {
                                 val sys = try {
@@ -87,21 +107,23 @@ fun PlayerGestureOverlay(
                                 }
                                 sys.coerceIn(0.05f, 1.0f)
                             }
-                            gesturePercent = (brightnessFloat * 100f).roundToInt().coerceIn(0, 100)
+                            brightnessFloat = startBrightness
+                            gesturePercent = (brightnessFloat * 100f).roundToInt().coerceIn(1, 100)
                         } else {
-                            activeGesture = GestureType.VOLUME
                             val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                             val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            volumeFloat = curVol.toFloat() / maxVol.toFloat()
+                            volumeFloat = (curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
                             gesturePercent = (volumeFloat * 100f).roundToInt().coerceIn(0, 100)
                         }
                     },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
+                        if (lockedGesture == GestureType.NONE) return@detectVerticalDragGestures
+
                         val height = containerSize.height.coerceAtLeast(1).toFloat()
                         val delta = (-dragAmount / (height * 0.75f))
 
-                        when (activeGesture) {
+                        when (lockedGesture) {
                             GestureType.BRIGHTNESS -> {
                                 brightnessFloat = (brightnessFloat + delta).coerceIn(0.01f, 1.0f)
                                 val lp = activity.window.attributes
@@ -120,28 +142,31 @@ fun PlayerGestureOverlay(
                         }
                     },
                     onDragEnd = {
+                        lockedGesture = GestureType.NONE
                         activeGesture = GestureType.NONE
                     },
                     onDragCancel = {
+                        lockedGesture = GestureType.NONE
                         activeGesture = GestureType.NONE
                     }
                 )
             }
     ) {
-        val isBrightness = activeGesture == GestureType.BRIGHTNESS
+        val isBrightness = displayedGesture == GestureType.BRIGHTNESS
         val accentColor = if (isBrightness) Color(0xFF0FF0FC) else Color(0xFF00FF66)
-        val alignment = if (isBrightness) {
-            Alignment.CenterStart
-        } else {
-            Alignment.CenterEnd
-        }
+        val alignment = if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd
         val horizontalPadding = if (isBrightness) {
-            Modifier.padding(start = 28.dp)
+            Modifier.padding(start = 14.dp)
         } else {
-            Modifier.padding(end = 28.dp)
+            Modifier.padding(end = 14.dp)
         }
 
         AnimatedVisibility(
+            val horizontalPadding = if (isBrightness) {
+	            Modifier.padding(start = sideMargin)
+	        } else {
+	            Modifier.padding(end = sideMargin)
+	        }
             visible = activeGesture != GestureType.NONE,
             enter = fadeIn(animationSpec = tween(140)),
             exit = fadeOut(animationSpec = tween(180)),
@@ -149,7 +174,7 @@ fun PlayerGestureOverlay(
                 .align(alignment)
                 .then(horizontalPadding)
         ) {
-            val icon = when (activeGesture) {
+            val icon = when (displayedGesture) {
                 GestureType.BRIGHTNESS -> when {
                     gesturePercent < 35 -> Icons.Default.BrightnessLow
                     gesturePercent < 75 -> Icons.Default.BrightnessMedium
@@ -165,63 +190,159 @@ fun PlayerGestureOverlay(
 
             val animatedFraction by animateFloatAsState(
                 targetValue = (gesturePercent / 100f).coerceIn(0f, 1f),
-                animationSpec = tween(durationMillis = 80),
+                animationSpec = tween(durationMillis = 70),
                 label = "vertical_bar_fraction"
             )
 
-            Column(
+            VerticalNeonSlider(
+                icon = icon,
+                contentDescription = if (isBrightness) "Luminosità" else "Volume",
+                percent = gesturePercent,
+                fraction = animatedFraction,
+                accentColor = accentColor,
+                barHeight = sliderBarHeight,
+                glowRadius = sliderGlowRadius
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerticalNeonSlider(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    percent: Int,
+    fraction: Float,
+    accentColor: Color,
+    barHeight: Dp,
+    glowRadius: Dp
+) {
+    val cornerRadius = 32.dp
+
+    Column(
+        modifier = Modifier
+            .width(58.dp)
+            .neonGlow(
+                glowColor = accentColor,
+                cornerRadius = cornerRadius,
+                blurRadius = glowRadius,
+                alpha = 0.34f
+            )
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(Color(0xEB0B0F19))
+            .border(1.5.dp, accentColor.copy(alpha = 0.8f), RoundedCornerShape(cornerRadius))
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = accentColor,
+            modifier = Modifier.size(26.dp)
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Bilanciere verticale con riempimento dal basso + tacche graduali
+        Box(
+            modifier = Modifier
+                .width(14.dp)
+                .height(barHeight)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(7.dp)),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            // Riempimento graduato dal basso verso l'alto
+            Box(
                 modifier = Modifier
-                    .width(64.dp)
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(Color(0xE60B0F19))
-                    .border(1.5.dp, accentColor.copy(alpha = 0.75f), RoundedCornerShape(32.dp))
-                    .padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = if (isBrightness) "Luminosità" else "Volume",
-                    tint = accentColor,
-                    modifier = Modifier.size(26.dp)
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Bilanciere verticale riempito dal basso verso l'alto
-                Box(
-                    modifier = Modifier
-                        .width(14.dp)
-                        .height(150.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(7.dp)),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(animatedFraction)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        accentColor.copy(alpha = 0.65f),
-                                        accentColor
-                                    )
-                                )
+                    .fillMaxWidth()
+                    .fillMaxHeight(fraction)
+                    .neonGlow(
+                        glowColor = accentColor,
+                        cornerRadius = 8.dp,
+                        blurRadius = 8.dp,
+                        alpha = 0.45f
+                    )
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = 0.72f),
+                                accentColor
                             )
+                        )
+                    )
+            )
+
+            // Tacche orizzontali ogni 10% (quelle al 25%, 50%, 75% sono leggermente più marcate)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val steps = 10
+                for (i in 1 until steps) {
+                    val ratio = i / steps.toFloat()
+                    val y = size.height * (1f - ratio)
+                    val isMajorTick = i == 2 || i == 5 || i == 8
+                    val tickWidth = if (isMajorTick) size.width * 0.65f else size.width * 0.42f
+                    val startX = (size.width - tickWidth) / 2f
+                    val endX = startX + tickWidth
+
+                    drawLine(
+                        color = if (isMajorTick) {
+                            Color.White.copy(alpha = 0.55f)
+                        } else {
+                            Color.White.copy(alpha = 0.28f)
+                        },
+                        start = Offset(startX, y),
+                        end = Offset(endX, y),
+                        strokeWidth = if (isMajorTick) 1.6.dp.toPx() else 1.dp.toPx()
                     )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "$gesturePercent%",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = "$percent%",
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+private fun Modifier.neonGlow(
+    glowColor: Color,
+    cornerRadius: Dp,
+    blurRadius: Dp,
+    alpha: Float = 0.35f
+): Modifier = this.drawBehind {
+    val cornerPx = cornerRadius.toPx()
+    val blurPx = blurRadius.toPx().coerceAtLeast(1f)
+    val spreadPx = 2.dp.toPx()
+
+    drawIntoCanvas { canvas ->
+        val paint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.argb(
+                (glowColor.alpha * alpha * 255f).roundToInt().coerceIn(0, 255),
+                (glowColor.red * 255f).roundToInt().coerceIn(0, 255),
+                (glowColor.green * 255f).roundToInt().coerceIn(0, 255),
+                (glowColor.blue * 255f).roundToInt().coerceIn(0, 255)
+            )
+            maskFilter = android.graphics.BlurMaskFilter(
+                blurPx,
+                android.graphics.BlurMaskFilter.Blur.NORMAL
+            )
+        }
+        canvas.nativeCanvas.drawRoundRect(
+            -spreadPx,
+            -spreadPx,
+            size.width + spreadPx,
+            size.height + spreadPx,
+            cornerPx,
+            cornerPx,
+            paint
+        )
     }
 }
