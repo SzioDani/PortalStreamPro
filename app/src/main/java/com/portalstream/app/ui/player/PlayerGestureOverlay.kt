@@ -38,8 +38,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalConfiguration
-import android.content.res.Configuration
 import kotlin.math.roundToInt
 
 private enum class GestureType { NONE, BRIGHTNESS, VOLUME }
@@ -54,12 +52,6 @@ fun PlayerGestureOverlay(
     val audioManager = remember(activity) {
         activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    val sideMargin = if (isLandscape) 28.dp else 14.dp
-    val sliderBarHeight = if (isLandscape) 156.dp else 124.dp
-    val sliderGlowRadius = if (isLandscape) 14.dp else 10.dp
 
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var activeGesture by remember { mutableStateOf(GestureType.NONE) }
@@ -156,17 +148,12 @@ fun PlayerGestureOverlay(
         val accentColor = if (isBrightness) Color(0xFF0FF0FC) else Color(0xFF00FF66)
         val alignment = if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd
         val horizontalPadding = if (isBrightness) {
-            Modifier.padding(start = 14.dp)
+            Modifier.padding(start = sideMargin)
         } else {
-            Modifier.padding(end = 14.dp)
+            Modifier.padding(end = sideMargin)
         }
 
         AnimatedVisibility(
-            val horizontalPadding = if (isBrightness) {
-	            Modifier.padding(start = sideMargin)
-	        } else {
-	            Modifier.padding(end = sideMargin)
-	        }
             visible = activeGesture != GestureType.NONE,
             enter = fadeIn(animationSpec = tween(140)),
             exit = fadeOut(animationSpec = tween(180)),
@@ -200,8 +187,7 @@ fun PlayerGestureOverlay(
                 percent = gesturePercent,
                 fraction = animatedFraction,
                 accentColor = accentColor,
-                barHeight = sliderBarHeight,
-                glowRadius = sliderGlowRadius
+                glowRadius = 14.dp
             )
         }
     }
@@ -214,14 +200,13 @@ private fun VerticalNeonSlider(
     percent: Int,
     fraction: Float,
     accentColor: Color,
-    barHeight: Dp,
     glowRadius: Dp
 ) {
     val cornerRadius = 32.dp
 
     Column(
         modifier = Modifier
-            .width(58.dp)
+            .width(66.dp)
             .neonGlow(
                 glowColor = accentColor,
                 cornerRadius = cornerRadius,
@@ -248,7 +233,7 @@ private fun VerticalNeonSlider(
             modifier = Modifier
                 .width(14.dp)
                 .height(barHeight)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(7.dp))
                 .background(Color.White.copy(alpha = 0.08f))
                 .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.BottomCenter
