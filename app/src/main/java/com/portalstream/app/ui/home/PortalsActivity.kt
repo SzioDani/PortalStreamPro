@@ -109,22 +109,26 @@ class PortalsActivity : ComponentActivity() {
                 MaterialTheme(
                     colorScheme = if (isDeepBlue) customDeepBlueScheme else customSlateScheme
                 ) {
+                    MaterialTheme(
+                    colorScheme = if (isDeepBlue) customDeepBlueScheme else customSlateScheme
+                ) {
                     CompositionLocalProvider(LocalTextSelectionColors provides customSelectionColors) {
-	                    PortalsScreen(
-	                        isDeepBlue = isDeepBlue,
-	                        onThemeChanged = { deepBlueSelected ->
-	                            isDeepBlue = deepBlueSelected
-	                            prefs.edit()
-	                                .putString("app_theme", if (deepBlueSelected) "dark" else "slate")
-	                                .putBoolean("dark_mode", true)
-	                                .apply()
-	                        }
-	                    )
-	                }
-	            }
-	        })
-	    }
-	}
+                        PortalsScreen(
+                            isDeepBlue = isDeepBlue,
+                            onThemeChanged = { deepBlueSelected ->
+                                isDeepBlue = deepBlueSelected
+                                prefs.edit()
+                                    .putString("app_theme", if (deepBlueSelected) "dark" else "slate")
+                                    .putBoolean("dark_mode", true)
+                                    .apply()
+                            }
+                        )
+                    }
+                }
+            }
+        })
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun PortalsScreen(
