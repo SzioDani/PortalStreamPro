@@ -50,6 +50,7 @@ import java.util.Date
 import java.util.Locale
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.runtime.CompositionLocalProvider
 
 class PortalsActivity : ComponentActivity() {
     private lateinit var store: PortalStore
@@ -108,21 +109,22 @@ class PortalsActivity : ComponentActivity() {
                 MaterialTheme(
                     colorScheme = if (isDeepBlue) customDeepBlueScheme else customSlateScheme
                 ) {
-                    PortalsScreen(
-                        isDeepBlue = isDeepBlue,
-                        onThemeChanged = { deepBlueSelected ->
-                            isDeepBlue = deepBlueSelected
-                            prefs.edit()
-                                .putString("app_theme", if (deepBlueSelected) "dark" else "slate")
-                                .putBoolean("dark_mode", true)
-                                .apply()
-                        }
-                    )
-                }
-            }
-        })
-    }
-
+                    CompositionLocalProvider(LocalTextSelectionColors provides customSelectionColors) {
+	                    PortalsScreen(
+	                        isDeepBlue = isDeepBlue,
+	                        onThemeChanged = { deepBlueSelected ->
+	                            isDeepBlue = deepBlueSelected
+	                            prefs.edit()
+	                                .putString("app_theme", if (deepBlueSelected) "dark" else "slate")
+	                                .putBoolean("dark_mode", true)
+	                                .apply()
+	                        }
+	                    )
+	                }
+	            }
+	        })
+	    }
+	}
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun PortalsScreen(
@@ -810,4 +812,3 @@ private fun formatDateToItalian(dateStr: String): String {
         dateStr
     }
 }
-                                
