@@ -179,7 +179,7 @@ fun PlayerGestureOverlay(
             }
     ) {
         val isBrightness = displayedGesture == GestureType.BRIGHTNESS
-        val accentColor = if (isBrightness) Color(0xFF0FF0FC) else Color(0xFFFF2DAA)
+        val accentColor = if (isBrightness) Color(0xFFFF2DAA) else Color(0xFF0FF0FC)
         val alignment = if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd
         val horizontalPadding = if (isBrightness) {
             Modifier.padding(start = sideMargin)
@@ -259,8 +259,8 @@ private fun VerticalNeonSlider(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xF2101626),
-                            Color(0xF2070A12)
+                            Color(0xF2070A12),
+                            Color(0xF2101626)
                         )
                     )
                 )
