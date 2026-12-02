@@ -259,8 +259,9 @@ private fun VerticalNeonSlider(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xF2070A12),
-                            Color(0xF2101626)
+                            Color(0xF2101626),
+                            Color(0xF2070A12)
+                            
                         )
                     )
                 )
