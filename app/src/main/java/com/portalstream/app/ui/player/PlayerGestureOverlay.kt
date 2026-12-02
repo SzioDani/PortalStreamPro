@@ -2,6 +2,7 @@ package com.portalstream.app.ui.player
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
@@ -33,6 +34,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -47,11 +50,21 @@ fun PlayerGestureOverlay(
     activity: Activity,
     enabled: Boolean,
     onSingleTap: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    brightnessZoneRatio: Float = 0.50f,
+    edgeZoneWidth: Dp? = null,
+    dragSensitivityHeightFactor: Float = 0.75f
 ) {
     val audioManager = remember(activity) {
         activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    val sideMargin = if (isLandscape) 28.dp else 14.dp
+    val sliderBarHeight = if (isLandscape) 156.dp else 124.dp
+    val sliderGlowRadius = if (isLandscape) 14.dp else 10.dp
 
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var activeGesture by remember { mutableStateOf(GestureType.NONE) }
@@ -71,20 +84,37 @@ fun PlayerGestureOverlay(
                     onTap = { onSingleTap() }
                 )
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, brightnessZoneRatio, edgeZoneWidth, dragSensitivityHeightFactor) {
                 if (!enabled) return@pointerInput
                 var lockedGesture = GestureType.NONE
 
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
-                        val width = containerSize.width.coerceAtLeast(1)
-                        val isLeftSide = offset.x < (width / 2f)
+                        val width = containerSize.width.coerceAtLeast(1).toFloat()
+                        val edgePx = edgeZoneWidth?.let { with(density) { it.toPx() } }
 
-                        lockedGesture = if (isLeftSide) GestureType.BRIGHTNESS else GestureType.VOLUME
-                        displayedGesture = lockedGesture
-                        activeGesture = lockedGesture
+                        val selectedGesture = if (edgePx != null) {
+                            when {
+                                offset.x <= edgePx -> GestureType.BRIGHTNESS
+                                offset.x >= (width - edgePx) -> GestureType.VOLUME
+                                else -> GestureType.NONE
+                            }
+                        } else {
+                            val clampedRatio = brightnessZoneRatio.coerceIn(0.15f, 0.85f)
+                            if (offset.x < (width * clampedRatio)) {
+                                GestureType.BRIGHTNESS
+                            } else {
+                                GestureType.VOLUME
+                            }
+                        }
 
-                        if (lockedGesture == GestureType.BRIGHTNESS) {
+                        lockedGesture = selectedGesture
+                        activeGesture = selectedGesture
+                        if (selectedGesture == GestureType.NONE) return@detectVerticalDragGestures
+
+                        displayedGesture = selectedGesture
+
+                        if (selectedGesture == GestureType.BRIGHTNESS) {
                             val currentAttr = activity.window.attributes.screenBrightness
                             val startBrightness = if (currentAttr in 0.01f..1.0f) {
                                 currentAttr
@@ -113,7 +143,8 @@ fun PlayerGestureOverlay(
                         if (lockedGesture == GestureType.NONE) return@detectVerticalDragGestures
 
                         val height = containerSize.height.coerceAtLeast(1).toFloat()
-                        val delta = (-dragAmount / (height * 0.75f))
+                        val safeFactor = dragSensitivityHeightFactor.coerceIn(0.25f, 2.0f)
+                        val delta = (-dragAmount / (height * safeFactor))
 
                         when (lockedGesture) {
                             GestureType.BRIGHTNESS -> {
@@ -187,7 +218,8 @@ fun PlayerGestureOverlay(
                 percent = gesturePercent,
                 fraction = animatedFraction,
                 accentColor = accentColor,
-                glowRadius = 14.dp
+                barHeight = sliderBarHeight,
+                glowRadius = sliderGlowRadius
             )
         }
     }
@@ -200,13 +232,14 @@ private fun VerticalNeonSlider(
     percent: Int,
     fraction: Float,
     accentColor: Color,
+    barHeight: Dp,
     glowRadius: Dp
 ) {
     val cornerRadius = 32.dp
 
     Column(
         modifier = Modifier
-            .width(66.dp)
+            .width(58.dp)
             .neonGlow(
                 glowColor = accentColor,
                 cornerRadius = cornerRadius,
@@ -228,7 +261,6 @@ private fun VerticalNeonSlider(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Bilanciere verticale con riempimento dal basso + tacche graduali
         Box(
             modifier = Modifier
                 .width(14.dp)
@@ -238,18 +270,17 @@ private fun VerticalNeonSlider(
                 .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.BottomCenter
         ) {
-            // Riempimento graduato dal basso verso l'alto
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(fraction)
                     .neonGlow(
                         glowColor = accentColor,
-                        cornerRadius = 8.dp,
+                        cornerRadius = 7.dp,
                         blurRadius = 8.dp,
                         alpha = 0.45f
                     )
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
@@ -260,7 +291,6 @@ private fun VerticalNeonSlider(
                     )
             )
 
-            // Tacche orizzontali ogni 10% (quelle al 25%, 50%, 75% sono leggermente più marcate)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val steps = 10
                 for (i in 1 until steps) {
