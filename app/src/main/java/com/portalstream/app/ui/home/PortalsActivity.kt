@@ -109,9 +109,6 @@ class PortalsActivity : ComponentActivity() {
                 MaterialTheme(
                     colorScheme = if (isDeepBlue) customDeepBlueScheme else customSlateScheme
                 ) {
-                    MaterialTheme(
-                    colorScheme = if (isDeepBlue) customDeepBlueScheme else customSlateScheme
-                ) {
                     CompositionLocalProvider(LocalTextSelectionColors provides customSelectionColors) {
                         PortalsScreen(
                             isDeepBlue = isDeepBlue,
