@@ -27,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -62,9 +64,10 @@ fun PlayerGestureOverlay(
     val density = LocalDensity.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    val sideMargin = if (isLandscape) 28.dp else 14.dp
-    val sliderBarHeight = if (isLandscape) 156.dp else 124.dp
-    val sliderGlowRadius = if (isLandscape) 14.dp else 10.dp
+    // Un po' più verso il centro senza coprire il video (maggiori in orizzontale, equilibrati in verticale)
+    val sideMargin = if (isLandscape) 44.dp else 24.dp
+    val sliderBarHeight = if (isLandscape) 160.dp else 132.dp
+    val sliderGlowRadius = if (isLandscape) 20.dp else 16.dp
 
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var activeGesture by remember { mutableStateOf(GestureType.NONE) }
@@ -176,7 +179,7 @@ fun PlayerGestureOverlay(
             }
     ) {
         val isBrightness = displayedGesture == GestureType.BRIGHTNESS
-        val accentColor = if (isBrightness) Color(0xFF0FF0FC) else Color(0xFF00FF66)
+        val accentColor = if (isBrightness) Color(0xFF0FF0FC) else Color(0xFFFF2DAA)
         val alignment = if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd
         val horizontalPadding = if (isBrightness) {
             Modifier.padding(start = sideMargin)
@@ -237,92 +240,124 @@ private fun VerticalNeonSlider(
 ) {
     val cornerRadius = 32.dp
 
-    Column(
-        modifier = Modifier
-            .width(58.dp)
-            .neonGlow(
-                glowColor = accentColor,
-                cornerRadius = cornerRadius,
-                blurRadius = glowRadius,
-                alpha = 0.34f
-            )
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xEB0B0F19))
-            .border(1.5.dp, accentColor.copy(alpha = 0.8f), RoundedCornerShape(cornerRadius))
-            .padding(vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    // Padding esterno per dare spazio al bagliore senza essere tagliati dai bordi
+    Box(
+        modifier = Modifier.padding(all = glowRadius),
+        contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = accentColor,
-            modifier = Modifier.size(26.dp)
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Box(
+        Column(
             modifier = Modifier
-                .width(14.dp)
-                .height(barHeight)
-                .clip(RoundedCornerShape(7.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(7.dp)),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(fraction)
-                    .neonGlow(
-                        glowColor = accentColor,
-                        cornerRadius = 7.dp,
-                        blurRadius = 8.dp,
-                        alpha = 0.45f
-                    )
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = 0.72f),
-                                accentColor
-                            )
+                .width(62.dp)
+                .neonGlow(
+                    glowColor = accentColor,
+                    cornerRadius = cornerRadius,
+                    blurRadius = glowRadius,
+                    spread = 4.dp,
+                    alpha = 0.52f
+                )
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xF2101626),
+                            Color(0xF2070A12)
                         )
                     )
+                )
+                .border(1.5.dp, accentColor.copy(alpha = 0.9f), RoundedCornerShape(cornerRadius))
+                .padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = accentColor,
+                modifier = Modifier
+                    .size(28.dp)
+                    .neonGlow(
+                        glowColor = accentColor,
+                        cornerRadius = 14.dp,
+                        blurRadius = 10.dp,
+                        spread = 1.dp,
+                        alpha = 0.65f
+                    )
             )
 
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val steps = 10
-                for (i in 1 until steps) {
-                    val ratio = i / steps.toFloat()
-                    val y = size.height * (1f - ratio)
-                    val isMajorTick = i == 2 || i == 5 || i == 8
-                    val tickWidth = if (isMajorTick) size.width * 0.65f else size.width * 0.42f
-                    val startX = (size.width - tickWidth) / 2f
-                    val endX = startX + tickWidth
+            Spacer(modifier = Modifier.height(10.dp))
 
-                    drawLine(
-                        color = if (isMajorTick) {
-                            Color.White.copy(alpha = 0.55f)
-                        } else {
-                            Color.White.copy(alpha = 0.28f)
-                        },
-                        start = Offset(startX, y),
-                        end = Offset(endX, y),
-                        strokeWidth = if (isMajorTick) 1.6.dp.toPx() else 1.dp.toPx()
+            Box(
+                modifier = Modifier
+                    .width(16.dp)
+                    .height(barHeight)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                // Riempimento dal basso verso l'alto con bagliore interno
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(fraction)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.55f),
+                                    accentColor,
+                                    Color.White.copy(alpha = 0.9f)
+                                )
+                            )
+                        )
+                )
+
+                // Tacche graduali + cursore luminoso sul livello attuale
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val steps = 10
+                    for (i in 1 until steps) {
+                        val ratio = i / steps.toFloat()
+                        val y = size.height * (1f - ratio)
+                        val isMajorTick = i == 2 || i == 5 || i == 8
+                        val tickWidth = if (isMajorTick) size.width * 0.70f else size.width * 0.45f
+                        val startX = (size.width - tickWidth) / 2f
+                        val endX = startX + tickWidth
+
+                        drawLine(
+                            color = if (isMajorTick) {
+                                Color.White.copy(alpha = 0.65f)
+                            } else {
+                                Color.White.copy(alpha = 0.30f)
+                            },
+                            start = Offset(startX, y),
+                            end = Offset(endX, y),
+                            strokeWidth = if (isMajorTick) 1.6.dp.toPx() else 1.dp.toPx()
+                        )
+                    }
+
+                    // Cursore orizzontale luminoso sulla punta del livello
+                    val clampedFraction = fraction.coerceIn(0f, 1f)
+                    val thumbY = size.height * (1f - clampedFraction)
+                    val thumbHeight = 3.dp.toPx()
+                    val thumbTop = (thumbY - thumbHeight / 2f).coerceIn(0f, (size.height - thumbHeight).coerceAtLeast(0f))
+
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(0f, thumbTop),
+                        size = Size(size.width, thumbHeight),
+                        cornerRadius = CornerRadius(thumbHeight / 2f, thumbHeight / 2f)
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = "$percent%",
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                fontWeight = FontWeight.Bold
+            )
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = "$percent%",
-            color = Color.White,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
@@ -330,11 +365,12 @@ private fun Modifier.neonGlow(
     glowColor: Color,
     cornerRadius: Dp,
     blurRadius: Dp,
-    alpha: Float = 0.35f
+    spread: Dp = 2.dp,
+    alpha: Float = 0.45f
 ): Modifier = this.drawBehind {
     val cornerPx = cornerRadius.toPx()
     val blurPx = blurRadius.toPx().coerceAtLeast(1f)
-    val spreadPx = 2.dp.toPx()
+    val spreadPx = spread.toPx()
 
     drawIntoCanvas { canvas ->
         val paint = android.graphics.Paint().apply {
