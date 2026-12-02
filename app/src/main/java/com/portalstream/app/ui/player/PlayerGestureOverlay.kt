@@ -179,12 +179,22 @@ fun PlayerGestureOverlay(
             }
     ) {
         val isBrightness = displayedGesture == GestureType.BRIGHTNESS
+        val isBrightness = displayedGesture == GestureType.BRIGHTNESS
         val accentColor = if (isBrightness) Color(0xFFFF2DAA) else Color(0xFF0FF0FC)
-        val alignment = if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd
-        val horizontalPadding = if (isBrightness) {
-            Modifier.padding(start = sideMargin)
+
+        // In verticale: resta dov'è di lato, ma scende un po'
+        // In orizzontale: resta all'altezza attuale, ma si sposta un po' più verso il centro
+        val alignment = if (isLandscape) {
+            if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd
         } else {
-            Modifier.padding(end = sideMargin)
+            if (isBrightness) Alignment.BottomStart else Alignment.BottomEnd
+        }
+
+        val horizontalPadding = if (isLandscape) {
+            if (isBrightness) Modifier.padding(start = 56.dp) else Modifier.padding(end = 56.dp)
+        } else {
+            if (isBrightness) Modifier.padding(start = sideMargin, bottom = 72.dp)
+            else Modifier.padding(end = sideMargin, bottom = 72.dp)
         }
 
         AnimatedVisibility(
