@@ -48,6 +48,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 
 class PortalsActivity : ComponentActivity() {
     private lateinit var store: PortalStore
@@ -94,6 +96,14 @@ class PortalsActivity : ComponentActivity() {
                     surfaceVariant = Color(0xFF1F2937),
                     outline = Color(0xFF374151)
                 )
+                
+                val selectionCyan = Color(0xFF00E5FF)
+                val customSelectionColors = remember(selectionCyan) {
+                    TextSelectionColors(
+                        handleColor = selectionCyan,
+                        backgroundColor = selectionCyan.copy(alpha = 0.28f)
+                    )
+                }
 
                 MaterialTheme(
                     colorScheme = if (isDeepBlue) customDeepBlueScheme else customSlateScheme
