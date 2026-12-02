@@ -190,10 +190,10 @@ fun PlayerGestureOverlay(
         }
 
         val horizontalPadding = if (isLandscape) {
-            if (isBrightness) Modifier.padding(start = 64.dp) else Modifier.padding(end = 64.dp)
+            if (isBrightness) Modifier.padding(start = 72.dp) else Modifier.padding(end = 72.dp)
         } else {
-            if (isBrightness) Modifier.padding(start = sideMargin, bottom = 48.dp)
-            else Modifier.padding(end = sideMargin, bottom = 48.dp)
+            if (isBrightness) Modifier.padding(start = sideMargin, bottom = 44.dp)
+            else Modifier.padding(end = sideMargin, bottom = 44.dp)
         }
 
         AnimatedVisibility(
