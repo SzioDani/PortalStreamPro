@@ -48,6 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -238,6 +241,12 @@ fun PortalFormDialog(
         uncheckedColor = Color(0xFF64748B),
         checkmarkColor = Color.Black
     )
+    val selectionColors = remember {
+        TextSelectionColors(
+            handleColor = NeonCyan,
+            backgroundColor = NeonCyan.copy(alpha = 0.28f)
+        )
+    }
 
     Dialog(
 	    onDismissRequest = onDismiss,
@@ -322,73 +331,40 @@ fun PortalFormDialog(
 	                    }
 	                    Spacer(Modifier.height(4.dp))
 	                }
-                PortalType.TORRENT -> {
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("InfoHash o Magnet") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            lineHeight = 24.sp
-                        ),
-                        colors = textFieldColors
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        OutlinedButton(
-                            onClick = { clipboard.getText()?.text?.let { url = it } },
-                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-                        ) {
-                            Text("Incolla", color = Color.White)
-                        }
-                        OutlinedButton(
-                            onClick = onPickFile,
-                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-                        ) {
-                            Text("Sfoglia file", color = Color.White)
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-                    PortalType.TORRENT -> {
+                    PortalType.TORRENT -> {  
                         OutlinedTextField(
                             value = url,
                             onValueChange = { url = it },
                             label = { Text("InfoHash o Magnet") },
                             modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
                             textStyle = TextStyle(
                                 color = Color.White,
                                 fontSize = 18.sp,
                                 lineHeight = 24.sp
                             ),
                             colors = textFieldColors
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            OutlinedButton(
-                                onClick = { clipboard.getText()?.text?.let { url = it } },
-                                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-                            ) {
-                                Text("Incolla", color = Color.White)
-                            }
-                            OutlinedButton(
-                                onClick = onPickFile,
-                                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-                            ) {
-                                Text("Sfoglia file", color = Color.White)
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                    }
+                         )
+                         Spacer(Modifier.height(6.dp))
+                         Row(
+                             modifier = Modifier.fillMaxWidth(),
+                             horizontalArrangement = Arrangement.SpaceBetween
+                         ) {
+                             OutlinedButton(
+                                 onClick = { clipboard.getText()?.text?.let { url = it } },
+                                 border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+                             ) {
+                                 Text("Incolla", color = Color.White)
+                             }
+                             OutlinedButton(
+                                 onClick = onPickFile,
+                                 border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+                             ) {
+                                 Text("Sfoglia file", color = Color.White)
+                             }
+                         }
+                         Spacer(Modifier.height(4.dp))
+                     } 
                     PortalType.MAG -> {
                         OutlinedTextField(
                             value = url,
