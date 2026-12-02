@@ -252,431 +252,433 @@ fun PortalFormDialog(
 	    onDismissRequest = onDismiss,
 	    properties = DialogProperties(usePlatformDefaultWidth = false) // <-- Spostato correttamente dentro la tonda del Dialog
 	) {
-	    Surface(
-	        modifier = Modifier
-	            .width(330.dp)
-	            .border(
-	                width = 1.5.dp,
-	                color = NeonCyan,
-	                shape = RoundedCornerShape(24.dp)
-	            ),
-	        shape = RoundedCornerShape(24.dp),
-	        color = DarkBg,
-	        tonalElevation = 6.dp
-	    ) {
-	        Column(
-	            modifier = Modifier
-	                .fillMaxWidth()
-	                .padding(horizontal = 18.dp, vertical = 16.dp)
-	                .verticalScroll(rememberScrollState())
-	        ) {
-	            Text(
-	                text = title,
-	                style = MaterialTheme.typography.titleLarge,
-	                color = Color.White,
-	                fontWeight = FontWeight.Bold,
-	                modifier = Modifier.fillMaxWidth(),
-	                textAlign = TextAlign.Center
-	            )
-	
-	            Spacer(Modifier.height(12.dp))
-	
-	            OutlinedTextField(
-	                value = name,
-	                onValueChange = { name = it },
-	                label = { Text("Nome Playlist (opzionale)") },
-	                modifier = Modifier.fillMaxWidth(),
-	                singleLine = true,
-                    textStyle = TextStyle(
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp
-                    ),
-	                colors = textFieldColors
-	            )
-	            Spacer(Modifier.height(8.dp))
-	
-	            when (type) {
-	                PortalType.M3U -> {
-	                    OutlinedTextField(
-	                        value = url,
-	                        onValueChange = { url = it },
-	                        label = { Text("Link della playlist") },
-	                        modifier = Modifier.fillMaxWidth(),
-	                        singleLine = true,
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-	                        colors = textFieldColors
-	                    )
-	                    Spacer(Modifier.height(6.dp))
-	                    Row(
-	                        modifier = Modifier.fillMaxWidth(),
-	                        horizontalArrangement = Arrangement.SpaceBetween
-	                    ) {
-	                        OutlinedButton(
-	                            onClick = { clipboard.getText()?.text?.let { url = it } },
-	                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-	                        ) {
-	                            Text("Incolla", color = Color.White)
+	    CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
+		    Surface(
+		        modifier = Modifier
+		            .width(330.dp)
+		            .border(
+		                width = 1.5.dp,
+		                color = NeonCyan,
+		                shape = RoundedCornerShape(24.dp)
+		            ),
+		        shape = RoundedCornerShape(24.dp),
+		        color = DarkBg,
+		        tonalElevation = 6.dp
+		    ) {
+		        Column(
+		            modifier = Modifier
+		                .fillMaxWidth()
+		                .padding(horizontal = 18.dp, vertical = 16.dp)
+		                .verticalScroll(rememberScrollState())
+		        ) {
+		            Text(
+		                text = title,
+		                style = MaterialTheme.typography.titleLarge,
+		                color = Color.White,
+		                fontWeight = FontWeight.Bold,
+		                modifier = Modifier.fillMaxWidth(),
+		                textAlign = TextAlign.Center
+		            )
+		
+		            Spacer(Modifier.height(12.dp))
+		
+		            OutlinedTextField(
+		                value = name,
+		                onValueChange = { name = it },
+		                label = { Text("Nome Playlist (opzionale)") },
+		                modifier = Modifier.fillMaxWidth(),
+		                singleLine = true,
+	                    textStyle = TextStyle(
+	                        color = Color.White,
+	                        fontSize = 18.sp,
+	                        lineHeight = 24.sp
+	                    ),
+		                colors = textFieldColors
+		            )
+		            Spacer(Modifier.height(8.dp))
+		
+		            when (type) {
+		                PortalType.M3U -> {
+		                    OutlinedTextField(
+		                        value = url,
+		                        onValueChange = { url = it },
+		                        label = { Text("Link della playlist") },
+                                modifier = Modifier.fillMaxWidth(),
+		                        singleLine = true,
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+		                        colors = textFieldColors
+		                    )
+		                    Spacer(Modifier.height(6.dp))
+		                    Row(
+		                        modifier = Modifier.fillMaxWidth(),
+		                        horizontalArrangement = Arrangement.SpaceBetween
+		                    ) {
+		                        OutlinedButton(
+		                            onClick = { clipboard.getText()?.text?.let { url = it } },
+		                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+		                        ) {
+		                            Text("Incolla", color = Color.White)
+		                        }
+		                        OutlinedButton(
+		                            onClick = onPickFile,
+		                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+		                        ) {
+		                            Text("Sfoglia file", color = Color.White)
+		                        }
+		                    }
+		                    Spacer(Modifier.height(4.dp))
+		                }
+	                    PortalType.TORRENT -> {  
+	                        OutlinedTextField(
+	                            value = url,
+	                            onValueChange = { url = it },
+	                            label = { Text("InfoHash o Magnet") },
+	                            modifier = Modifier.fillMaxWidth(),
+	                            singleLine = true,
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+	                            colors = textFieldColors
+	                         )
+	                         Spacer(Modifier.height(6.dp))
+	                         Row(
+	                             modifier = Modifier.fillMaxWidth(),
+	                             horizontalArrangement = Arrangement.SpaceBetween
+	                         ) {
+	                             OutlinedButton(
+	                                 onClick = { clipboard.getText()?.text?.let { url = it } },
+	                                 border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+	                             ) {
+	                                 Text("Incolla", color = Color.White)
+	                             }
+	                             OutlinedButton(
+	                                 onClick = onPickFile,
+	                                 border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+	                             ) {
+	                                 Text("Sfoglia file", color = Color.White)
+	                             }
+	                         }
+	                         Spacer(Modifier.height(4.dp))
+	                     } 
+	                    PortalType.MAG -> {
+	                        OutlinedTextField(
+	                            value = url,
+	                            onValueChange = { url = it },
+	                            label = { Text("Link Portale MAG") },
+	                            modifier = Modifier.fillMaxWidth(),
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+	                            colors = textFieldColors
+	                        )
+	                        Spacer(Modifier.height(8.dp))
+	                        OutlinedTextField(
+	                            value = mac,
+	                            onValueChange = { mac = it },
+	                            label = { Text("MAC Address") },
+	                            modifier = Modifier.fillMaxWidth(),
+	                            singleLine = true,
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+	                            colors = textFieldColors
+	                        )
+	                        Spacer(Modifier.height(4.dp))
+	                    }
+	                    PortalType.XSTREAM -> {
+	                        OutlinedTextField(
+	                            value = server,
+	                            onValueChange = { server = it },
+	                            label = { Text("Server:porta") },
+	                            modifier = Modifier.fillMaxWidth(),
+	                            singleLine = true,
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+	                            colors = textFieldColors
+	                        )
+	                        Spacer(Modifier.height(8.dp))
+	                        OutlinedTextField(
+	                            value = username,
+	                            onValueChange = { username = it },
+	                            label = { Text("Utente") },
+	                            modifier = Modifier.fillMaxWidth(),
+	                            singleLine = true,
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+	                            colors = textFieldColors
+	                        )
+	                        Spacer(Modifier.height(8.dp))
+	                        OutlinedTextField(
+	                            value = password,
+	                            onValueChange = { password = it },
+	                            label = { Text("Password") },
+	                            modifier = Modifier.fillMaxWidth(),
+	                            singleLine = true,
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+	                            colors = textFieldColors,
+	                            visualTransformation =
+	                                if (showPassword) VisualTransformation.None
+	                                else PasswordVisualTransformation(),
+	                            trailingIcon = {
+	                                TextButton(onClick = { showPassword = !showPassword }) {
+	                                    Text(if (showPassword) "Nascondi" else "Mostra", color = NeonCyan)
+	                                }
+	                            }
+	                        )
+	                        Spacer(Modifier.height(8.dp))
+	                        Text(
+	                            text = "Formato Streams",
+	                            style = MaterialTheme.typography.bodySmall,
+	                            color = Color(0xFF888888)
+	                        )
+	                        Row {
+	                            OutlinedButton(
+	                                onClick = { streamFormat = "ts" },
+	                                border = BorderStroke(1.dp, if (streamFormat == "ts") NeonCyan else Color(0xFF334155)),
+	                                colors = if (streamFormat == "ts")
+	                                    ButtonDefaults.outlinedButtonColors(containerColor = NeonCyan.copy(alpha = 0.2f))
+	                                else ButtonDefaults.outlinedButtonColors()
+	                            ) {
+	                                Text("TS", color = Color.White)
+	                            }
+	                            Spacer(Modifier.width(8.dp))
+	                            OutlinedButton(
+	                                onClick = { streamFormat = "m3u8" },
+	                                border = BorderStroke(1.dp, if (streamFormat == "m3u8") NeonCyan else Color(0xFF334155)),
+	                                colors = if (streamFormat == "m3u8")
+	                                    ButtonDefaults.outlinedButtonColors(containerColor = NeonCyan.copy(alpha = 0.2f))
+	                                else ButtonDefaults.outlinedButtonColors()
+	                            ) {
+	                                Text("M3U8", color = Color.White)
+	                            }
 	                        }
-	                        OutlinedButton(
-	                            onClick = onPickFile,
-	                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-	                        ) {
-	                            Text("Sfoglia file", color = Color.White)
+	                        Spacer(Modifier.height(4.dp))
+	                        Row(verticalAlignment = Alignment.CenterVertically) {
+	                            Checkbox(checked = forceLink, onCheckedChange = { forceLink = it }, colors = checkboxColors)
+	                            Text("Forza utilizzo Link", style = MaterialTheme.typography.bodyMedium, color = Color.White)
 	                        }
 	                    }
-	                    Spacer(Modifier.height(4.dp))
+	                    else -> {}
 	                }
-                    PortalType.TORRENT -> {  
-                        OutlinedTextField(
-                            value = url,
-                            onValueChange = { url = it },
-                            label = { Text("InfoHash o Magnet") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-                            colors = textFieldColors
-                         )
-                         Spacer(Modifier.height(6.dp))
-                         Row(
-                             modifier = Modifier.fillMaxWidth(),
-                             horizontalArrangement = Arrangement.SpaceBetween
-                         ) {
-                             OutlinedButton(
-                                 onClick = { clipboard.getText()?.text?.let { url = it } },
-                                 border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-                             ) {
-                                 Text("Incolla", color = Color.White)
-                             }
-                             OutlinedButton(
-                                 onClick = onPickFile,
-                                 border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
-                             ) {
-                                 Text("Sfoglia file", color = Color.White)
-                             }
-                         }
-                         Spacer(Modifier.height(4.dp))
-                     } 
-                    PortalType.MAG -> {
-                        OutlinedTextField(
-                            value = url,
-                            onValueChange = { url = it },
-                            label = { Text("Link Portale MAG") },
-                            modifier = Modifier.fillMaxWidth(),
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-                            colors = textFieldColors
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = mac,
-                            onValueChange = { mac = it },
-                            label = { Text("MAC Address") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-                            colors = textFieldColors
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    PortalType.XSTREAM -> {
-                        OutlinedTextField(
-                            value = server,
-                            onValueChange = { server = it },
-                            label = { Text("Server:porta") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-                            colors = textFieldColors
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = username,
-                            onValueChange = { username = it },
-                            label = { Text("Utente") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-                            colors = textFieldColors
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Password") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-                            colors = textFieldColors,
-                            visualTransformation =
-                                if (showPassword) VisualTransformation.None
-                                else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                TextButton(onClick = { showPassword = !showPassword }) {
-                                    Text(if (showPassword) "Nascondi" else "Mostra", color = NeonCyan)
-                                }
-                            }
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Formato Streams",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF888888)
-                        )
-                        Row {
-                            OutlinedButton(
-                                onClick = { streamFormat = "ts" },
-                                border = BorderStroke(1.dp, if (streamFormat == "ts") NeonCyan else Color(0xFF334155)),
-                                colors = if (streamFormat == "ts")
-                                    ButtonDefaults.outlinedButtonColors(containerColor = NeonCyan.copy(alpha = 0.2f))
-                                else ButtonDefaults.outlinedButtonColors()
-                            ) {
-                                Text("TS", color = Color.White)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            OutlinedButton(
-                                onClick = { streamFormat = "m3u8" },
-                                border = BorderStroke(1.dp, if (streamFormat == "m3u8") NeonCyan else Color(0xFF334155)),
-                                colors = if (streamFormat == "m3u8")
-                                    ButtonDefaults.outlinedButtonColors(containerColor = NeonCyan.copy(alpha = 0.2f))
-                                else ButtonDefaults.outlinedButtonColors()
-                            ) {
-                                Text("M3U8", color = Color.White)
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = forceLink, onCheckedChange = { forceLink = it }, colors = checkboxColors)
-                            Text("Forza utilizzo Link", style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                        }
-                    }
-                    else -> {}
-                }
-
-                if (type != PortalType.TORRENT) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = useVpn, onCheckedChange = { useVpn = it }, colors = checkboxColors)
-                        Text("Usa VPN", style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                    }
-                    OutlinedTextField(
-                        value = profile,
-                        onValueChange = { profile = it },
-                        label = { Text("Profilo") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            lineHeight = 24.sp
-                        ),
-                        colors = textFieldColors
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = useCustomUa, onCheckedChange = { useCustomUa = it }, colors = checkboxColors)
-                        Text("Usa User Agent", style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                    }
-                    
-                    if (useCustomUa) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Modello STB / User-Agent:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFAAAAAA)
-                        )
-                        Spacer(Modifier.height(6.dp))
-
-                        // Bottone Spinner stile PortalCheck (sfondo #161922 + bordo ciano neon)
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = { uaMenu = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.5.dp, NeonCyan),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = CardBg
-                                )
-                            ) {
-                                val currentLabel = UA_PRESETS.find { it.value == userAgent }?.label ?: "Seleziona modello STB..."
-                                Text(
-                                    text = currentLabel,
-                                    modifier = Modifier.weight(1f),
-                                    textAlign = TextAlign.Start,
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                )
-                                Text("▼", color = NeonCyan, fontSize = 12.sp)
-                            }
-
-                            // Tendina staccata dal fondo con bordo Neon Ciano e voci animate al tocco
-                            DropdownMenu(
-                                expanded = uaMenu,
-                                onDismissRequest = { uaMenu = false },
-                                modifier = Modifier
-                                    .fillMaxWidth(0.78f)
-                                    .heightIn(max = 240.dp)
-                                    .background(CardBg, RoundedCornerShape(12.dp))
-                                    .border(1.5.dp, NeonCyan, RoundedCornerShape(12.dp))
-                                    .padding(vertical = 4.dp, horizontal = 6.dp)
-                            ) {
-                                UA_PRESETS.forEach { preset ->
-                                    val isSelected = userAgent == preset.value
-                                    val interactionSource = remember { MutableInteractionSource() }
-                                    val isPressed by interactionSource.collectIsPressedAsState()
-
-                                    // Animazione fluida dell'illuminazione al tocco (come spinner_item_selector.xml)
-                                    val itemBgColor by animateColorAsState(
-                                        targetValue = when {
-                                            isPressed -> NeonCyan
-                                            isSelected -> NeonCyan.copy(alpha = 0.22f)
-                                            else -> Color.Transparent
-                                        },
-                                        animationSpec = tween(durationMillis = 120),
-                                        label = "itemBg"
-                                    )
-
-                                    val itemTextColor by animateColorAsState(
-                                        targetValue = when {
-                                            isPressed -> Color.Black
-                                            isSelected -> NeonCyan
-                                            else -> Color.White
-                                        },
-                                        animationSpec = tween(durationMillis = 120),
-                                        label = "itemText"
-                                    )
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 2.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(itemBgColor)
-                                            .then(
-                                                if (isSelected && !isPressed) {
-                                                    Modifier.border(1.dp, NeonCyan.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                                                } else Modifier
-                                            )
-                                            .clickable(
-                                                interactionSource = interactionSource,
-                                                indication = null
-                                            ) {
-                                                userAgent = preset.value
-                                                uaMenu = false
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 11.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = preset.label,
-                                                style = TextStyle(
-                                                    fontSize = 14.sp,
-                                                    fontWeight = if (isPressed || isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                    color = itemTextColor
-                                                )
-                                            )
-                                            if (isSelected) {
-                                                Text(
-                                                    text = "●",
-                                                    fontSize = 10.sp,
-                                                    color = if (isPressed) Color.Black else NeonCyan
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = userAgent,
-                            onValueChange = { userAgent = it },
-                            label = { Text("Stringa User-Agent effettiva") },
-                            modifier = Modifier.fillMaxWidth(),
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp
-                            ),
-                            colors = textFieldColors
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Annulla", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(onClick = {
-                        val base = existing ?: Portal(id = 0)
-                        onSave(
-                            base.copy(
-                                name = name.trim(),
-                                type = type,
-                                url = url.trim(),
-                                macAddress = mac.trim(),
-                                server = server.trim(),
-                                username = username.trim(),
-                                password = password,
-                                streamFormat = streamFormat,
-                                forceStreamLink = forceLink,
-                                useVpn = if (type == PortalType.TORRENT) false else useVpn,
-                                profile = if (type == PortalType.TORRENT) "" else profile.trim(),
-                                useCustomUserAgent = if (type == PortalType.TORRENT) false else useCustomUa,
-                                userAgent = if (type == PortalType.TORRENT) "" else userAgent.trim()
-                            )
-                        )
-                    }) {
-                        Text(
-                            text = if (existing == null) "Salva" else "OK",
-                            color = NeonCyan,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-    }
+	
+	                if (type != PortalType.TORRENT) {
+	                    Row(verticalAlignment = Alignment.CenterVertically) {
+	                        Checkbox(checked = useVpn, onCheckedChange = { useVpn = it }, colors = checkboxColors)
+	                        Text("Usa VPN", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+	                    }
+	                    OutlinedTextField(
+	                        value = profile,
+	                        onValueChange = { profile = it },
+	                        label = { Text("Profilo") },
+	                        modifier = Modifier.fillMaxWidth(),
+	                        singleLine = true,
+	                        textStyle = TextStyle(
+	                            color = Color.White,
+	                            fontSize = 18.sp,
+	                            lineHeight = 24.sp
+	                        ),
+	                        colors = textFieldColors
+	                    )
+	                    Row(verticalAlignment = Alignment.CenterVertically) {
+	                        Checkbox(checked = useCustomUa, onCheckedChange = { useCustomUa = it }, colors = checkboxColors)
+	                        Text("Usa User Agent", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+	                    }
+	                    
+	                    if (useCustomUa) {
+	                        Spacer(Modifier.height(4.dp))
+	                        Text(
+	                            text = "Modello STB / User-Agent:",
+	                            style = MaterialTheme.typography.bodySmall,
+	                            color = Color(0xFFAAAAAA)
+	                        )
+	                        Spacer(Modifier.height(6.dp))
+	
+	                        // Bottone Spinner stile PortalCheck (sfondo #161922 + bordo ciano neon)
+	                        Box(modifier = Modifier.fillMaxWidth()) {
+	                            OutlinedButton(
+	                                onClick = { uaMenu = true },
+	                                modifier = Modifier
+	                                    .fillMaxWidth()
+	                                    .height(46.dp),
+	                                shape = RoundedCornerShape(10.dp),
+	                                border = BorderStroke(1.5.dp, NeonCyan),
+	                                colors = ButtonDefaults.outlinedButtonColors(
+	                                    containerColor = CardBg
+	                                )
+	                            ) {
+	                                val currentLabel = UA_PRESETS.find { it.value == userAgent }?.label ?: "Seleziona modello STB..."
+	                                Text(
+	                                    text = currentLabel,
+	                                    modifier = Modifier.weight(1f),
+	                                    textAlign = TextAlign.Start,
+	                                    style = TextStyle(
+	                                        fontSize = 13.sp,
+	                                        fontWeight = FontWeight.SemiBold,
+	                                        color = Color.White
+	                                    )
+	                                )
+	                                Text("▼", color = NeonCyan, fontSize = 12.sp)
+	                            }
+	
+	                            // Tendina staccata dal fondo con bordo Neon Ciano e voci animate al tocco
+	                            DropdownMenu(
+	                                expanded = uaMenu,
+	                                onDismissRequest = { uaMenu = false },
+	                                modifier = Modifier
+	                                    .fillMaxWidth(0.78f)
+	                                    .heightIn(max = 240.dp)
+	                                    .background(CardBg, RoundedCornerShape(12.dp))
+	                                    .border(1.5.dp, NeonCyan, RoundedCornerShape(12.dp))
+	                                    .padding(vertical = 4.dp, horizontal = 6.dp)
+	                            ) {
+	                                UA_PRESETS.forEach { preset ->
+	                                    val isSelected = userAgent == preset.value
+	                                    val interactionSource = remember { MutableInteractionSource() }
+	                                    val isPressed by interactionSource.collectIsPressedAsState()
+	
+	                                    // Animazione fluida dell'illuminazione al tocco (come spinner_item_selector.xml)
+	                                    val itemBgColor by animateColorAsState(
+	                                        targetValue = when {
+	                                            isPressed -> NeonCyan
+	                                            isSelected -> NeonCyan.copy(alpha = 0.22f)
+	                                            else -> Color.Transparent
+	                                        },
+	                                        animationSpec = tween(durationMillis = 120),
+	                                        label = "itemBg"
+	                                    )
+	
+	                                    val itemTextColor by animateColorAsState(
+	                                        targetValue = when {
+	                                            isPressed -> Color.Black
+	                                            isSelected -> NeonCyan
+	                                            else -> Color.White
+	                                        },
+	                                        animationSpec = tween(durationMillis = 120),
+	                                        label = "itemText"
+	                                    )
+	
+	                                    Box(
+	                                        modifier = Modifier
+	                                            .fillMaxWidth()
+	                                            .padding(vertical = 2.dp)
+	                                            .clip(RoundedCornerShape(8.dp))
+	                                            .background(itemBgColor)
+	                                            .then(
+	                                                if (isSelected && !isPressed) {
+	                                                    Modifier.border(1.dp, NeonCyan.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+	                                                } else Modifier
+	                                            )
+	                                            .clickable(
+	                                                interactionSource = interactionSource,
+	                                                indication = null
+	                                            ) {
+	                                                userAgent = preset.value
+	                                                uaMenu = false
+	                                            }
+	                                            .padding(horizontal = 12.dp, vertical = 11.dp)
+	                                    ) {
+	                                        Row(
+	                                            modifier = Modifier.fillMaxWidth(),
+	                                            horizontalArrangement = Arrangement.SpaceBetween,
+	                                            verticalAlignment = Alignment.CenterVertically
+	                                        ) {
+	                                            Text(
+	                                                text = preset.label,
+	                                                style = TextStyle(
+	                                                    fontSize = 14.sp,
+	                                                    fontWeight = if (isPressed || isSelected) FontWeight.Bold else FontWeight.Normal,
+	                                                    color = itemTextColor
+	                                                )
+	                                            )
+	                                            if (isSelected) {
+	                                                Text(
+	                                                    text = "●",
+	                                                    fontSize = 10.sp,
+	                                                    color = if (isPressed) Color.Black else NeonCyan
+	                                                )
+	                                            }
+	                                        }
+	                                    }
+	                                }
+	                            }
+	                        }
+	
+	                        Spacer(Modifier.height(8.dp))
+	
+	                        OutlinedTextField(
+	                            value = userAgent,
+	                            onValueChange = { userAgent = it },
+	                            label = { Text("Stringa User-Agent effettiva") },
+	                            modifier = Modifier.fillMaxWidth(),
+	                            textStyle = TextStyle(
+	                                color = Color.White,
+	                                fontSize = 18.sp,
+	                                lineHeight = 24.sp
+	                            ),
+	                            colors = textFieldColors
+	                        )
+	                    }
+	                }
+	
+	                Spacer(Modifier.height(16.dp))
+	
+	                Row(
+	                    modifier = Modifier.fillMaxWidth(),
+	                    horizontalArrangement = Arrangement.SpaceBetween,
+	                    verticalAlignment = Alignment.CenterVertically
+	                ) {
+	                    TextButton(onClick = onDismiss) {
+	                        Text("Annulla", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+	                    }
+	                    TextButton(onClick = {
+	                        val base = existing ?: Portal(id = 0)
+	                        onSave(
+	                            base.copy(
+	                                name = name.trim(),
+	                                type = type,
+	                                url = url.trim(),
+	                                macAddress = mac.trim(),
+	                                server = server.trim(),
+	                                username = username.trim(),
+	                                password = password,
+	                                streamFormat = streamFormat,
+	                                forceStreamLink = forceLink,
+	                                useVpn = if (type == PortalType.TORRENT) false else useVpn,
+	                                profile = if (type == PortalType.TORRENT) "" else profile.trim(),
+	                                useCustomUserAgent = if (type == PortalType.TORRENT) false else useCustomUa,
+	                                userAgent = if (type == PortalType.TORRENT) "" else userAgent.trim()
+	                            )
+	                        )
+	                    }) {
+	                        Text(
+	                            text = if (existing == null) "Salva" else "OK",
+	                            color = NeonCyan,
+	                            fontWeight = FontWeight.Bold
+	                        )
+	                    }
+	                }
+	            }
+	        }
+	    }
+	}
 }
