@@ -179,7 +179,7 @@ fun PlayerGestureOverlay(
             }
     ) {
         val isBrightness = displayedGesture == GestureType.BRIGHTNESS
-        val accentColor = if (isBrightness) Color(0xFFFF2DAA) else Color(0xFF0FF0FC)
+        val accentColor = if (isBrightness) Color(0xFFFF2DAA) else Color(0xFF00E5FF)
 
         // In verticale: resta dov'è di lato, ma scende un po'
         // In orizzontale: resta all'altezza attuale, ma si sposta un po' più verso il centro
