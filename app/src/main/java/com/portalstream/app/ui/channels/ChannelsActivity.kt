@@ -460,15 +460,10 @@ class ChannelsActivity : ComponentActivity() {
                                     fontWeight = FontWeight.Bold,
                                     color = menuTextColor
                                 )
-                                
-                                val inactiveColor = Color(0xFF374151)
-                                val slateInnerColor = if (appTheme == "slate") Color(0xFF374151) else null
-                                
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    
                                     // Pulsante per il Tema 1: Deep Blue Notturno
                                     NeonCyberChip(
                                         onClick = {
@@ -481,7 +476,7 @@ class ChannelsActivity : ComponentActivity() {
                                     ) {
                                         Text(
                                             text = "Deep Blue",
-                                            color = if (darkTheme) Color.White else inactiveColor,
+                                            color = if (darkTheme) Color.White else Color.LightGray,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -499,7 +494,7 @@ class ChannelsActivity : ComponentActivity() {
                                     ) {
                                         Text(
                                             text = "Slate Antracite",
-                                            color = if (!darkTheme) Color.White else inactiveColor,
+                                            color = if (!darkTheme) Color.White else Color.LightGray,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -522,7 +517,6 @@ class ChannelsActivity : ComponentActivity() {
                                     },
                                     isActive = true,
                                     activeColor = Color(0xFF00E5FF),
-                                    containerColor = slateInnerColor,
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -561,7 +555,6 @@ class ChannelsActivity : ComponentActivity() {
                                             },
                                             isActive = isSelected,
                                             activeColor = Color(0xFF00E5FF),
-                                            containerColor = slateInnerColor,
                                             cornerRadius = 10.dp,
                                             height = 36.dp,
                                             modifier = Modifier.weight(1f)
@@ -613,7 +606,6 @@ class ChannelsActivity : ComponentActivity() {
                                     },
                                     isActive = true,
                                     activeColor = Color(0xFFFF6D00),
-                                    containerColor = slateInnerColor,
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -735,7 +727,6 @@ class ChannelsActivity : ComponentActivity() {
                                     onClick = { showSettingsDialog = false },
                                     isActive = true,
                                     activeColor = Color(0xFFEF4444),
-                                    containerColor = slateInnerColor,
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -969,7 +960,7 @@ class ChannelsActivity : ComponentActivity() {
 				                    modifier = Modifier.fillMaxWidth(),
 				                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
 				                ) {
-				                    Text(
+                                    Text(
 				                        text = "Chiudi",
 				                        color = Color(0xFFEF4444),
 				                        fontWeight = FontWeight.Bold
@@ -1104,105 +1095,103 @@ class ChannelsActivity : ComponentActivity() {
                             }
 
                             // --- I 3 BOTTONI FILTRO IN STILE NEON CYBER ---
-							Row( 
-							    modifier = Modifier
-							        .fillMaxWidth()
-							        .padding(bottom = if (isLandscape) 6.dp else 12.dp),
-							    horizontalArrangement = Arrangement.spacedBy(8.dp),
-							    verticalAlignment = Alignment.CenterVertically
-							) {
-							    val inactiveColor = Color(0xFF374151)
-							
-							    // 1. Bottone PREFERITI (Rosa/Fucsia Neon)
-							    NeonCyberChip(
-							        onClick = {
-							            showOnlyFavorites = !showOnlyFavorites
-							            if (showOnlyFavorites) {
-							                selectedGroup = null
-							                showOnlyEpg = false
-							            }
-							        },
-							        isActive = showOnlyFavorites,
-							        activeColor = Color(0xFFFF2DAA),
-							        cornerRadius = 12.dp,
-							        height = 38.dp,
-							        modifier = Modifier.weight(1f)
-							    ) {
-							        Icon(
-							            imageVector = Icons.Default.Favorite,
-							            contentDescription = null,
-							            modifier = Modifier.size(15.dp),
-							            tint = if (showOnlyFavorites) Color(0xFFFF2DAA) else inactiveColor
-							        )
-							        Spacer(modifier = Modifier.width(5.dp))
-							        Text(
-							            text = "Preferiti",
-							            maxLines = 1,
-							            style = MaterialTheme.typography.labelMedium,
-							            fontWeight = FontWeight.Bold,
-							            color = if (showOnlyFavorites) Color.White else inactiveColor,
-							            overflow = TextOverflow.Ellipsis
-							        )
-							    }
-							
-							    // 2. Bottone GRUPPI (verde)
-							    val isGroupActive = selectedGroup != null || showGroupDialog
-							    NeonCyberChip(
-							        onClick = { showGroupDialog = true },
-							        isActive = isGroupActive,
-							        activeColor = Color(0xFF00E676), // 👈 Verde Neon brillante
-							        cornerRadius = 12.dp,
-							        height = 38.dp,
-							        modifier = Modifier.weight(1f)
-							    ) {
-							        Icon(
-							            imageVector = Icons.Default.List,
-							            contentDescription = null,
-							            modifier = Modifier.size(15.dp),
-							            tint = if (isGroupActive) Color(0xFF00E676) else inactiveColor
-							        )
-							        Spacer(modifier = Modifier.width(5.dp))
-							        Text(
-							            text = selectedGroup ?: "Gruppi",
-							            maxLines = 1,
-							            style = MaterialTheme.typography.labelMedium,
-							            fontWeight = FontWeight.Bold,
-							            color = if (isGroupActive) Color.White else inactiveColor,
-							            overflow = TextOverflow.Ellipsis
-							        )
-							    }
-							
-							    // 3. Bottone GUIDA TV (Arancione Neon)
-							    NeonCyberChip(
-							        onClick = {
-							            showOnlyEpg = !showOnlyEpg
-							            if (showOnlyEpg) {
-							                showOnlyFavorites = false
-							                selectedGroup = null
-							            }
-							        },
-							        isActive = showOnlyEpg,
-							        activeColor = Color(0xFFFF6D00),
-							        cornerRadius = 12.dp,
-							        height = 38.dp,
-							        modifier = Modifier.weight(1f)
-							    ) {
-							        Icon(
-							            imageVector = Icons.Default.Tv,
-							            contentDescription = null,
-							            modifier = Modifier.size(15.dp),
-							            tint = if (showOnlyEpg) Color(0xFFFF6D00) else inactiveColor
-							        )
-							        Spacer(modifier = Modifier.width(5.dp))
-							        Text(
-							            text = "Guida TV",
-							            maxLines = 1,
-							            style = MaterialTheme.typography.labelMedium,
-							            fontWeight = FontWeight.Bold,
-							            color = if (showOnlyEpg) Color.White else inactiveColor,
-							            overflow = TextOverflow.Ellipsis
-							        )
-							    }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = if (isLandscape) 6.dp else 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // 1. Bottone PREFERITI (Rosa/Fucsia Neon)
+                                NeonCyberChip(
+                                    onClick = {
+                                        showOnlyFavorites = !showOnlyFavorites
+                                        if (showOnlyFavorites) {
+                                            selectedGroup = null
+                                            showOnlyEpg = false
+                                        }
+                                    },
+                                    isActive = showOnlyFavorites,
+                                    activeColor = Color(0xFFFF2DAA),
+                                    cornerRadius = 12.dp,
+                                    height = 38.dp,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Favorite,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = if (showOnlyFavorites) Color(0xFFFF2DAA) else Color.LightGray
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Preferiti",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (showOnlyFavorites) Color.White else Color.LightGray,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                // 2. Bottone GRUPPI (verde)
+                                val isGroupActive = selectedGroup != null || showGroupDialog
+                                NeonCyberChip(
+                                    onClick = { showGroupDialog = true },
+                                    isActive = isGroupActive,
+                                    activeColor = Color(0xFF00E676),   // 👈 Verde Neon brillante
+                                    cornerRadius = 12.dp,
+                                    height = 38.dp,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.List,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = if (isGroupActive) Color(0xFF00E676) else Color.LightGray
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = selectedGroup ?: "Gruppi",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isGroupActive) Color.White else Color.LightGray,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                // 3. Bottone GUIDA TV (Arancione Neon)
+                                NeonCyberChip(
+                                    onClick = {
+                                        showOnlyEpg = !showOnlyEpg
+                                        if (showOnlyEpg) {
+                                            showOnlyFavorites = false
+                                            selectedGroup = null
+                                        }
+                                    },
+                                    isActive = showOnlyEpg,
+                                    activeColor = Color(0xFFFF6D00),
+                                    cornerRadius = 12.dp,
+                                    height = 38.dp,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Tv,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = if (showOnlyEpg) Color(0xFFFF6D00) else Color.LightGray
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Guida TV",
+                                        maxLines = 1,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (showOnlyEpg) Color.White else Color.LightGray,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             // --- BANNER CON ICONA VERA QUANDO LA LISTA È AGGIORNATA ---
                             successBannerText?.let { message ->
@@ -2191,19 +2180,13 @@ class ChannelsActivity : ComponentActivity() {
         isActive: Boolean = true,
         activeColor: Color = Color(0xFF00E5FF), // Ciano neon di default
         inactiveColor: Color = Color(0xFF4A5060), // Grigio spento
-        containerColor: Color? = null,
         cornerRadius: Dp = 16.dp,
         height: Dp = 38.dp,
         content: @Composable RowScope.() -> Unit
     ) {
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
-        val defaultBgColor = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) {
-            Color(0xFF161922)
-        } else {
-            Color(0xFF3B4D63)
-        }
-        val resolvedBgColor = containerColor ?: defaultBgColor
+        val controlBgColor = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) Color(0xFF161922) else Color(0xFF3B4D63)
         val currentNeonColor by animateColorAsState(
             targetValue = if (isActive || isPressed) activeColor else inactiveColor,
             animationSpec = tween(durationMillis = 300),
@@ -2232,7 +2215,7 @@ class ChannelsActivity : ComponentActivity() {
 
         Surface(
             onClick = onClick,
-            color = resolvedBgColor,
+            color = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) Color(0xFF161922) else Color(0xFF3B4D63),
             shape = RoundedCornerShape(cornerRadius),
             border = BorderStroke(
                 width = borderWidth,
@@ -2675,3 +2658,11 @@ class ChannelsActivity : ComponentActivity() {
         const val EXTRA_EXPIRE_DATE = "extra_expire_date"
     }
 }
+
+             
+
+                                                    
+   
+				               
+
+                     
