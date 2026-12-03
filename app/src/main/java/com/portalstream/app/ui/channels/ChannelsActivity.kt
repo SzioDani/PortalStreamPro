@@ -460,12 +460,14 @@ class ChannelsActivity : ComponentActivity() {
                                     fontWeight = FontWeight.Bold,
                                     color = menuTextColor
                                 )
+                                
+                                val inactiveColor = Color(0xFF374151)
+                                val slateInnerColor = if (appTheme == "slate") Color(0xFF374151) else null
+                                
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    val inactiveColor = Color(0xFF374151)
-                                    val slateInnerColor = if (appTheme == "slate") Color(0xFF374151) else null
                                     
                                     // Pulsante per il Tema 1: Deep Blue Notturno
                                     NeonCyberChip(
