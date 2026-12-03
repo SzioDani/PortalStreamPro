@@ -464,6 +464,7 @@ class ChannelsActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    val inactiveColor = Color(0xFF374151)
                                     // Pulsante per il Tema 1: Deep Blue Notturno
                                     NeonCyberChip(
                                         onClick = {
@@ -476,7 +477,7 @@ class ChannelsActivity : ComponentActivity() {
                                     ) {
                                         Text(
                                             text = "Deep Blue",
-                                            color = if (darkTheme) Color.White else Color.LightGray,
+                                            color = if (darkTheme) Color.White else inactiveColor,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -494,7 +495,7 @@ class ChannelsActivity : ComponentActivity() {
                                     ) {
                                         Text(
                                             text = "Slate Antracite",
-                                            color = if (!darkTheme) Color.White else Color.LightGray,
+                                            color = if (!darkTheme) Color.White else inactiveColor,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -517,6 +518,7 @@ class ChannelsActivity : ComponentActivity() {
                                     },
                                     isActive = true,
                                     activeColor = Color(0xFF00E5FF),
+                                    containerColor = Color(0xFF374151),
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -555,6 +557,7 @@ class ChannelsActivity : ComponentActivity() {
                                             },
                                             isActive = isSelected,
                                             activeColor = Color(0xFF00E5FF),
+                                            containerColor = Color(0xFF374151),
                                             cornerRadius = 10.dp,
                                             height = 36.dp,
                                             modifier = Modifier.weight(1f)
@@ -606,6 +609,7 @@ class ChannelsActivity : ComponentActivity() {
                                     },
                                     isActive = true,
                                     activeColor = Color(0xFFFF6D00),
+                                    containerColor = Color(0xFF374151),
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -727,6 +731,7 @@ class ChannelsActivity : ComponentActivity() {
                                     onClick = { showSettingsDialog = false },
                                     isActive = true,
                                     activeColor = Color(0xFFEF4444),
+                                    containerColor = Color(0xFF374151),
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
