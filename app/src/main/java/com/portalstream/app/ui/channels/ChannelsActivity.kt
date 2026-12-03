@@ -465,6 +465,8 @@ class ChannelsActivity : ComponentActivity() {
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     val inactiveColor = Color(0xFF374151)
+                                    val slateInnerColor = if (appTheme == "slate") Color(0xFF374151) else null
+                                    
                                     // Pulsante per il Tema 1: Deep Blue Notturno
                                     NeonCyberChip(
                                         onClick = {
@@ -518,7 +520,7 @@ class ChannelsActivity : ComponentActivity() {
                                     },
                                     isActive = true,
                                     activeColor = Color(0xFF00E5FF),
-                                    containerColor = Color(0xFF374151),
+                                    containerColor = slateInnerColor,
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -557,7 +559,7 @@ class ChannelsActivity : ComponentActivity() {
                                             },
                                             isActive = isSelected,
                                             activeColor = Color(0xFF00E5FF),
-                                            containerColor = Color(0xFF374151),
+                                            containerColor = slateInnerColor,
                                             cornerRadius = 10.dp,
                                             height = 36.dp,
                                             modifier = Modifier.weight(1f)
@@ -609,7 +611,7 @@ class ChannelsActivity : ComponentActivity() {
                                     },
                                     isActive = true,
                                     activeColor = Color(0xFFFF6D00),
-                                    containerColor = Color(0xFF374151),
+                                    containerColor = slateInnerColor,
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -731,7 +733,7 @@ class ChannelsActivity : ComponentActivity() {
                                     onClick = { showSettingsDialog = false },
                                     isActive = true,
                                     activeColor = Color(0xFFEF4444),
-                                    containerColor = Color(0xFF374151),
+                                    containerColor = slateInnerColor,
                                     height = 42.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -2187,13 +2189,19 @@ class ChannelsActivity : ComponentActivity() {
         isActive: Boolean = true,
         activeColor: Color = Color(0xFF00E5FF), // Ciano neon di default
         inactiveColor: Color = Color(0xFF4A5060), // Grigio spento
+        containerColor: Color? = null,
         cornerRadius: Dp = 16.dp,
         height: Dp = 38.dp,
         content: @Composable RowScope.() -> Unit
     ) {
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
-        val controlBgColor = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) Color(0xFF161922) else Color(0xFF3B4D63)
+        val defaultBgColor = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) {
+            Color(0xFF161922)
+        } else {
+            Color(0xFF3B4D63)
+        }
+        val resolvedBgColor = containerColor ?: defaultBgColor
         val currentNeonColor by animateColorAsState(
             targetValue = if (isActive || isPressed) activeColor else inactiveColor,
             animationSpec = tween(durationMillis = 300),
@@ -2222,7 +2230,7 @@ class ChannelsActivity : ComponentActivity() {
 
         Surface(
             onClick = onClick,
-            color = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) Color(0xFF161922) else Color(0xFF3B4D63),
+            color = resolvedBgColor,
             shape = RoundedCornerShape(cornerRadius),
             border = BorderStroke(
                 width = borderWidth,
