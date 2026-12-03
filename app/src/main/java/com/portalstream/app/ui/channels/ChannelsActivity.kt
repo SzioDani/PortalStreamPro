@@ -1095,103 +1095,105 @@ class ChannelsActivity : ComponentActivity() {
                             }
 
                             // --- I 3 BOTTONI FILTRO IN STILE NEON CYBER ---
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = if (isLandscape) 6.dp else 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // 1. Bottone PREFERITI (Rosa/Fucsia Neon)
-                                NeonCyberChip(
-                                    onClick = {
-                                        showOnlyFavorites = !showOnlyFavorites
-                                        if (showOnlyFavorites) {
-                                            selectedGroup = null
-                                            showOnlyEpg = false
-                                        }
-                                    },
-                                    isActive = showOnlyFavorites,
-                                    activeColor = Color(0xFFFF2DAA),
-                                    cornerRadius = 12.dp,
-                                    height = 38.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Favorite,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (showOnlyFavorites) Color(0xFFFF2DAA) else Color.LightGray
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Preferiti",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (showOnlyFavorites) Color.White else Color.LightGray,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                // 2. Bottone GRUPPI (verde)
-                                val isGroupActive = selectedGroup != null || showGroupDialog
-                                NeonCyberChip(
-                                    onClick = { showGroupDialog = true },
-                                    isActive = isGroupActive,
-                                    activeColor = Color(0xFF00E676),   // 👈 Verde Neon brillante
-                                    cornerRadius = 12.dp,
-                                    height = 38.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.List,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (isGroupActive) Color(0xFF00E676) else Color.LightGray
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = selectedGroup ?: "Gruppi",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isGroupActive) Color.White else Color.LightGray,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                // 3. Bottone GUIDA TV (Arancione Neon)
-                                NeonCyberChip(
-                                    onClick = {
-                                        showOnlyEpg = !showOnlyEpg
-                                        if (showOnlyEpg) {
-                                            showOnlyFavorites = false
-                                            selectedGroup = null
-                                        }
-                                    },
-                                    isActive = showOnlyEpg,
-                                    activeColor = Color(0xFFFF6D00),
-                                    cornerRadius = 12.dp,
-                                    height = 38.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Tv,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (showOnlyEpg) Color(0xFFFF6D00) else Color.LightGray
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Guida TV",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (showOnlyEpg) Color.White else Color.LightGray,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+							Row( 
+							    modifier = Modifier
+							        .fillMaxWidth()
+							        .padding(bottom = if (isLandscape) 6.dp else 12.dp),
+							    horizontalArrangement = Arrangement.spacedBy(8.dp),
+							    verticalAlignment = Alignment.CenterVertically
+							) {
+							    val inactiveColor = Color(0xFF374151)
+							
+							    // 1. Bottone PREFERITI (Rosa/Fucsia Neon)
+							    NeonCyberChip(
+							        onClick = {
+							            showOnlyFavorites = !showOnlyFavorites
+							            if (showOnlyFavorites) {
+							                selectedGroup = null
+							                showOnlyEpg = false
+							            }
+							        },
+							        isActive = showOnlyFavorites,
+							        activeColor = Color(0xFFFF2DAA),
+							        cornerRadius = 12.dp,
+							        height = 38.dp,
+							        modifier = Modifier.weight(1f)
+							    ) {
+							        Icon(
+							            imageVector = Icons.Default.Favorite,
+							            contentDescription = null,
+							            modifier = Modifier.size(15.dp),
+							            tint = if (showOnlyFavorites) Color(0xFFFF2DAA) else inactiveColor
+							        )
+							        Spacer(modifier = Modifier.width(5.dp))
+							        Text(
+							            text = "Preferiti",
+							            maxLines = 1,
+							            style = MaterialTheme.typography.labelMedium,
+							            fontWeight = FontWeight.Bold,
+							            color = if (showOnlyFavorites) Color.White else inactiveColor,
+							            overflow = TextOverflow.Ellipsis
+							        )
+							    }
+							
+							    // 2. Bottone GRUPPI (verde)
+							    val isGroupActive = selectedGroup != null || showGroupDialog
+							    NeonCyberChip(
+							        onClick = { showGroupDialog = true },
+							        isActive = isGroupActive,
+							        activeColor = Color(0xFF00E676), // 👈 Verde Neon brillante
+							        cornerRadius = 12.dp,
+							        height = 38.dp,
+							        modifier = Modifier.weight(1f)
+							    ) {
+							        Icon(
+							            imageVector = Icons.Default.List,
+							            contentDescription = null,
+							            modifier = Modifier.size(15.dp),
+							            tint = if (isGroupActive) Color(0xFF00E676) else inactiveColor
+							        )
+							        Spacer(modifier = Modifier.width(5.dp))
+							        Text(
+							            text = selectedGroup ?: "Gruppi",
+							            maxLines = 1,
+							            style = MaterialTheme.typography.labelMedium,
+							            fontWeight = FontWeight.Bold,
+							            color = if (isGroupActive) Color.White else inactiveColor,
+							            overflow = TextOverflow.Ellipsis
+							        )
+							    }
+							
+							    // 3. Bottone GUIDA TV (Arancione Neon)
+							    NeonCyberChip(
+							        onClick = {
+							            showOnlyEpg = !showOnlyEpg
+							            if (showOnlyEpg) {
+							                showOnlyFavorites = false
+							                selectedGroup = null
+							            }
+							        },
+							        isActive = showOnlyEpg,
+							        activeColor = Color(0xFFFF6D00),
+							        cornerRadius = 12.dp,
+							        height = 38.dp,
+							        modifier = Modifier.weight(1f)
+							    ) {
+							        Icon(
+							            imageVector = Icons.Default.Tv,
+							            contentDescription = null,
+							            modifier = Modifier.size(15.dp),
+							            tint = if (showOnlyEpg) Color(0xFFFF6D00) else inactiveColor
+							        )
+							        Spacer(modifier = Modifier.width(5.dp))
+							        Text(
+							            text = "Guida TV",
+							            maxLines = 1,
+							            style = MaterialTheme.typography.labelMedium,
+							            fontWeight = FontWeight.Bold,
+							            color = if (showOnlyEpg) Color.White else inactiveColor,
+							            overflow = TextOverflow.Ellipsis
+							        )
+							    }
                             }
                             // --- BANNER CON ICONA VERA QUANDO LA LISTA È AGGIORNATA ---
                             successBannerText?.let { message ->
