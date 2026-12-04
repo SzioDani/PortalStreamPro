@@ -411,334 +411,340 @@ class ChannelsActivity : ComponentActivity() {
                 
                 if (showSettingsDialog) {
                     // 🎨 COLORI DEDICATI AL MENÙ IMPOSTAZIONI (Coordinati con i due temi scuri)
-                    // Se darkTheme è true usiamo il Deep Blue, altrimenti la variante Slate Antracite
-                    val menuBgColor = if (darkTheme) Color(0xFF111827) else Color(0xFF0F1722)
-                    val menuCardColor = if (darkTheme) Color(0xFF1B253B) else Color(0xFF1F2937)
-                    val menuCardBorder = if (darkTheme) Color(0xFF2E3F5C) else Color(0xFF374151)
-                    val menuTextColor = Color(0xFFFFFFFF) // Sempre bianco brillante per la massima leggibilità
-                    val menuSubTextColor = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF9CA3AF)
-                    val accentCyan = Color(0xFF00E5FF) // Ciano neon sempre brillante per le icone e gli accenti
-                    
-                    Dialog(onDismissRequest = { showSettingsDialog = false }) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth(0.92f)
-                                .wrapContentHeight(),
-                            shape = RoundedCornerShape(24.dp),
-                            color = menuBgColor,
-                            contentColor = menuTextColor,
-                            border = BorderStroke(2.dp, Color(0xFF00E5FF))
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .padding(20.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                // --- INTESTAZIONE DEL DIALOGO ---
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Default.Settings,
-                                        contentDescription = null,
-                                        tint = accentCyan
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Opzioni Lista Canali",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = menuTextColor
-                                    )
-                                }
-
-                                Divider(color = menuCardBorder)
-
-                                // --- SEZIONE SCELTA DOPPIO TEMA SCURO ---
-                                Text(
-                                    text = "Stile Tema Scuro",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = menuTextColor
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    // Pulsante per il Tema 1: Deep Blue Notturno
-                                    NeonCyberChip(
-                                        onClick = {
-                                            appTheme = "dark" // oppure "deep_blue" in base alla tua chiave
-                                            appPrefs.edit().putString("app_theme", "dark").apply()
-                                        },
-                                        isActive = darkTheme, // true quando è attivo il Deep Blue
-                                        activeColor = Color(0xFF00E5FF),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = "Deep Blue",
-                                            color = if (darkTheme) Color.White else Color.LightGray,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    
-                                    // Pulsante per il Tema 2: Slate Antracite Scuro
-                                    NeonCyberChip(
-                                        onClick = {
-                                            appTheme = "slate" // chiave per il secondo tema scuro
-                                            appPrefs.edit().putString("app_theme", "slate").apply()
-                                        },
-                                        isActive = !darkTheme, // true quando è attivo lo Slate
-                                        activeColor = Color(0xFF00E5FF),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = "Slate Antracite",
-                                            color = if (!darkTheme) Color.White else Color.LightGray,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Divider(color = menuCardBorder)
-
-                                // --- SEZIONE GESTIONE CANALI ---
-                                Text(
-                                    text = "Gestione Canali",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = menuTextColor
-                                )
-                                NeonCyberChip(
-                                    onClick = {
-                                        showSettingsDialog = false
-                                        fetchChannelsAction(true)
-                                    },
-                                    isActive = true,
-                                    activeColor = Color(0xFF00E5FF),
-                                    height = 42.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Aggiorna Lista Canali", color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-
-                                Divider(color = menuCardBorder)
-
-                                // --- SEZIONE GUIDA TV (EPG) ---
-                                Text(
-                                    text = "Guida TV (EPG)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = menuTextColor
-                                )
-                                Text(
-                                    text = "Nazionalità predefinita EPG (escludi le altre nazioni)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = menuSubTextColor
-                                )
-                                var selectedCountry by remember {
-                                    mutableStateOf(appPrefs.getString("epg_country_filter", "IT") ?: "IT")
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    listOf("IT", "UK", "FR", "DE", "ES").forEach { country ->
-                                        val isSelected = selectedCountry.equals(country, ignoreCase = true)
-                                        NeonCyberChip(
-                                            onClick = {
-                                                selectedCountry = country
-                                                appPrefs.edit().putString("epg_country_filter", country).apply()
-                                            },
-                                            isActive = isSelected,
-                                            activeColor = Color(0xFF00E5FF),
-                                            cornerRadius = 10.dp,
-                                            height = 36.dp,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = country,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) Color.White else Color.LightGray,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                NeonCyberChip(
-                                    onClick = {
-                                        showSettingsDialog = false
-                                        val countryToUse = appPrefs.getString("epg_country_filter", "IT") ?: "IT"
-                                        scope.launch(Dispatchers.IO) {
-                                            withContext(Dispatchers.Main) {
-                                                isEpgLoading = true
-                                            }
-                                            try {
-                                                val currentPortalList = channelDao.getAllChannelsList().filter {
-                                                    it.id.startsWith(portalPrefix)
-                                                }
-                                                val updated = epgRepository.autoAssociatePortalChannels(
-                                                    portalChannels = currentPortalList,
-                                                    countryCode = countryToUse,
-                                                    forceOverwrite = true
-                                                )
-                                                channelDao.insertChannels(updated)
-                                                epgMappingStore.savePortalMappings(portalIdentity, updated)
-                                                val matchedCount = updated.count { it.tvgId.isNotBlank() }
-                                                val newInfoMap = epgRepository.getAllCurrentEpg(updated, countryToUse)
+					// Se darkTheme è true usiamo il Deep Blue, altrimenti la variante Slate Antracite
+					val menuBgColor = if (darkTheme) Color(0xFF111827) else Color(0xFF0F1722)
+					val menuCardColor = if (darkTheme) Color(0xFF1B253B) else Color(0xFF1F2937)
+					val menuCardBorder = if (darkTheme) Color(0xFF2E3F5C) else Color(0xFF374151)
+					val menuTextColor = Color(0xFFFFFFFF) // Sempre bianco brillante per la massima leggibilità
+					val menuSubTextColor = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF9CA3AF)
+					val accentCyan = Color(0xFF00E5FF) // Ciano neon sempre brillante per le icone e gli accenti
+					val slateChipBg: Color? = if (!darkTheme) Color(0xFF1F2937) else null
+					
+					Dialog(onDismissRequest = { showSettingsDialog = false }) {
+					    Surface(
+					        modifier = Modifier
+					            .fillMaxWidth(0.92f)
+					            .wrapContentHeight(),
+					        shape = RoundedCornerShape(24.dp),
+					        color = menuBgColor,
+					        contentColor = menuTextColor,
+					        border = BorderStroke(2.dp, Color(0xFF00E5FF))
+					    ) {
+					        Column(
+					            modifier = Modifier
+					                .padding(20.dp)
+					                .verticalScroll(rememberScrollState()),
+					            verticalArrangement = Arrangement.spacedBy(14.dp)
+					        ) {
+					            // --- INTESTAZIONE DEL DIALOGO ---
+					            Row(verticalAlignment = Alignment.CenterVertically) {
+					                Icon(
+					                    Icons.Default.Settings,
+					                    contentDescription = null,
+					                    tint = accentCyan
+					                )
+					                Spacer(modifier = Modifier.width(8.dp))
+					                Text(
+					                    text = "Opzioni Lista Canali",
+					                    style = MaterialTheme.typography.titleLarge,
+					                    fontWeight = FontWeight.Bold,
+					                    color = menuTextColor
+					                )
+					            }
+					
+					            Divider(color = menuCardBorder)
+					
+					            // --- SEZIONE SCELTA DOPPIO TEMA SCURO ---
+					            Text(
+					                text = "Stile Tema Scuro",
+					                style = MaterialTheme.typography.titleMedium,
+					                fontWeight = FontWeight.Bold,
+					                color = menuTextColor
+					            )
+					            Row(
+					                modifier = Modifier.fillMaxWidth(),
+					                horizontalArrangement = Arrangement.spacedBy(10.dp)
+					            ) {
+					                // Pulsante per il Tema 1: Deep Blue Notturno
+					                NeonCyberChip(
+					                    onClick = {
+					                        appTheme = "dark"
+					                        appPrefs.edit().putString("app_theme", "dark").apply()
+					                    },
+					                    isActive = darkTheme,
+					                    activeColor = Color(0xFF00E5FF),
+					                    containerColor = slateChipBg,
+					                    modifier = Modifier.weight(1f)
+					                ) {
+					                    Text(
+					                        text = "Deep Blue",
+					                        color = if (darkTheme) Color.White else Color.LightGray,
+					                        style = MaterialTheme.typography.labelMedium,
+					                        fontWeight = FontWeight.Bold
+					                    )
+					                }
+					
+					                // Pulsante per il Tema 2: Slate Antracite Scuro
+					                NeonCyberChip(
+					                    onClick = {
+					                        appTheme = "slate"
+					                        appPrefs.edit().putString("app_theme", "slate").apply()
+					                    },
+					                    isActive = !darkTheme,
+					                    activeColor = Color(0xFF00E5FF),
+					                    containerColor = slateChipBg,
+					                    modifier = Modifier.weight(1f)
+					                ) {
+					                    Text(
+					                        text = "Slate Antracite",
+					                        color = if (!darkTheme) Color.White else Color.LightGray,
+					                        style = MaterialTheme.typography.labelMedium,
+					                        fontWeight = FontWeight.Bold
+					                    )
+					                }
+					            }
+					
+					            Divider(color = menuCardBorder)
+					
+					            // --- SEZIONE GESTIONE CANALI ---
+					            Text(
+					                text = "Gestione Canali",
+					                style = MaterialTheme.typography.titleMedium,
+					                fontWeight = FontWeight.Bold,
+					                color = menuTextColor
+					            )
+					            NeonCyberChip(
+					                onClick = {
+					                    showSettingsDialog = false
+					                    fetchChannelsAction(true)
+					                },
+					                isActive = true,
+					                activeColor = Color(0xFF00E5FF),
+					                containerColor = slateChipBg,
+					                height = 42.dp,
+					                modifier = Modifier.fillMaxWidth()
+					            ) {
+					                Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFF00E5FF), modifier = Modifier.size(18.dp))
+					                Spacer(modifier = Modifier.width(8.dp))
+					                Text("Aggiorna Lista Canali", color = Color.White, fontWeight = FontWeight.Bold)
+					            }
+					
+					            Divider(color = menuCardBorder)
+					
+					            // --- SEZIONE GUIDA TV (EPG) ---
+					            Text(
+					                text = "Guida TV (EPG)",
+					                style = MaterialTheme.typography.titleMedium,
+					                fontWeight = FontWeight.Bold,
+					                color = menuTextColor
+					            )
+					            Text(
+					                text = "Nazionalità predefinita EPG (escludi le altre nazioni)",
+					                style = MaterialTheme.typography.bodySmall,
+					                color = menuSubTextColor
+					            )
+					            var selectedCountry by remember {
+					                mutableStateOf(appPrefs.getString("epg_country_filter", "IT") ?: "IT")
+					            }
+					            Row(
+					                modifier = Modifier.fillMaxWidth(),
+					                horizontalArrangement = Arrangement.spacedBy(6.dp)
+					            ) {
+					                listOf("IT", "UK", "FR", "DE", "ES").forEach { country ->
+					                    val isSelected = selectedCountry.equals(country, ignoreCase = true)
+					                    NeonCyberChip(
+					                        onClick = {
+					                            selectedCountry = country
+					                            appPrefs.edit().putString("epg_country_filter", country).apply()
+					                        },
+					                        isActive = isSelected,
+					                        activeColor = Color(0xFF00E5FF),
+					                        containerColor = slateChipBg,
+					                        cornerRadius = 10.dp,
+					                        height = 36.dp,
+					                        modifier = Modifier.weight(1f)
+					                    ) {
+					                        Text(
+					                            text = country,
+					                            style = MaterialTheme.typography.labelMedium,
+					                            fontWeight = FontWeight.Bold,
+					                            color = if (isSelected) Color.White else Color.LightGray,
+					                            maxLines = 1
+					                        )
+					                    }
+					                }
+					            }
+					            Spacer(modifier = Modifier.height(2.dp))
+					            NeonCyberChip(
+					                onClick = {
+					                    showSettingsDialog = false
+					                    val countryToUse = appPrefs.getString("epg_country_filter", "IT") ?: "IT"
+					                    scope.launch(Dispatchers.IO) {
+					                        withContext(Dispatchers.Main) {
+					                            isEpgLoading = true
+					                        }
+					                        try {
+					                            val currentPortalList = channelDao.getAllChannelsList().filter {
+					                                it.id.startsWith(portalPrefix)
+					                            }
+					                            val updated = epgRepository.autoAssociatePortalChannels(
+					                                portalChannels = currentPortalList,
+					                                countryCode = countryToUse,
+					                                forceOverwrite = true
+					                            )
+					                            channelDao.insertChannels(updated)
+					                            epgMappingStore.savePortalMappings(portalIdentity, updated)
+					                            val matchedCount = updated.count { it.tvgId.isNotBlank() }
+					                            val newInfoMap = epgRepository.getAllCurrentEpg(updated, countryToUse)
                                                 val newProgramsMap = epgRepository.getProgramsForChannels(updated, countryToUse)
-                                                withContext(Dispatchers.Main) {
-                                                    Toast.makeText(this@ChannelsActivity, "Salvati $matchedCount canali per [$countryToUse]!", Toast.LENGTH_LONG).show()
-                                                    epgInfoMap = newInfoMap
-                                                    epgProgramsMap = newProgramsMap
-                                                }
-                                            } finally {
-                                                withContext(Dispatchers.Main) {
-                                                    isEpgLoading = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                    isActive = true,
-                                    activeColor = Color(0xFFFF6D00),
-                                    height = 42.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.Tv, contentDescription = null, tint = Color(0xFFFF6D00), modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Aggiorna EPG  [ $selectedCountry ]", color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-
-                                Divider(color = menuCardBorder)
-
-                                // --- SEZIONE PERSONALIZZAZIONE GRAFICA ---
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Personalizzazione Grafica",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = menuTextColor
-                                    )
-                                    // Pulsante rapido "Reset" per ripristinare i valori predefiniti
-                                    Surface(
-                                        onClick = {
-                                            channelTextSize = 16f
-                                            logoSize = 48
-                                            epgTextSize = 14f
-                                            appPrefs.edit()
-                                                .putFloat("channel_text_size", 16f)
-                                                .putInt("logo_size", 48)
-                                                .putFloat("epg_text_size", 14f)
-                                                .apply()
-                                        },
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFF161F30),
-                                        border = BorderStroke(1.dp, Color(0xFF00E5FF).copy(alpha = 0.6f))
-                                    ) {
-                                        Text(
-                                            text = "Reset",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF00E5FF),
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-
-                                // 1. Card Regolazione Testo Canali
-                                GraphicControlCard(
-                                    title = "Testo Nome Canale",
-                                    valueLabel = "${channelTextSize.toInt()} sp",
-                                    value = channelTextSize,
-                                    valueRange = 12f..24f,
-                                    steps = 11,
-                                    cardBg = menuCardColor,
-                                    cardBorder = menuCardBorder,
-                                    textColor = menuTextColor,
-                                    onValueChange = { newValue ->
-                                        val rounded = kotlin.math.round(newValue)
-                                        channelTextSize = rounded
-                                        appPrefs.edit().putFloat("channel_text_size", rounded).apply()
-                                    },
-                                    onStepChange = { delta ->
-                                        val next = (channelTextSize + delta).coerceIn(12f, 24f)
-                                        channelTextSize = next
-                                        appPrefs.edit().putFloat("channel_text_size", next).apply()
-                                    }
-                                )
-
-                                // 2. Card Regolazione Loghi
-                                GraphicControlCard(
-                                    title = "Dimensione Loghi",
-                                    valueLabel = "$logoSize dp",
-                                    value = logoSize.toFloat(),
-                                    valueRange = 32f..72f,
-                                    steps = 7,
-                                    cardBg = menuCardColor,
-                                    cardBorder = menuCardBorder,
-                                    textColor = menuTextColor,
-                                    onValueChange = { newValue ->
-                                        val rounded = newValue.toInt()
-                                        logoSize = rounded
-                                        appPrefs.edit().putInt("logo_size", rounded).apply()
-                                    },
-                                    onStepChange = { delta ->
-                                        val next = (logoSize + delta.toInt() * 4).coerceIn(32, 72)
-                                        logoSize = next
-                                        appPrefs.edit().putInt("logo_size", next).apply()
-                                    }
-                                )
-
-                                // 3. Card Regolazione Testo EPG
-                                GraphicControlCard(
-                                    title = "Testo Guida TV (EPG)",
-                                    valueLabel = "${epgTextSize.toInt()} sp",
-                                    value = epgTextSize,
-                                    valueRange = 10f..20f,
-                                    steps = 9,
-                                    cardBg = menuCardColor,
-                                    cardBorder = menuCardBorder,
-                                    textColor = menuTextColor,
-                                    onValueChange = { newValue ->
-                                        val rounded = kotlin.math.round(newValue)
-                                        epgTextSize = rounded
-                                        appPrefs.edit().putFloat("epg_text_size", rounded).apply()
-                                    },
-                                    onStepChange = { delta ->
-                                        val next = (epgTextSize + delta).coerceIn(10f, 20f)
-                                        epgTextSize = next
-                                        appPrefs.edit().putFloat("epg_text_size", next).apply()
-                                    }
-                                )
-
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                // --- PULSANTE CHIUDI ---
-                                NeonCyberChip(
-                                    onClick = { showSettingsDialog = false },
-                                    isActive = true,
-                                    activeColor = Color(0xFFEF4444),
-                                    height = 42.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Chiudi",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+					                            withContext(Dispatchers.Main) {
+					                                Toast.makeText(this@ChannelsActivity, "Salvati $matchedCount canali per [$countryToUse]!", Toast.LENGTH_LONG).show()
+					                                epgInfoMap = newInfoMap
+					                                epgProgramsMap = newProgramsMap
+					                            }
+					                        } finally {
+					                            withContext(Dispatchers.Main) {
+					                                isEpgLoading = false
+					                            }
+					                        }
+					                    }
+					                },
+					                isActive = true,
+					                activeColor = Color(0xFFFF6D00),
+					                containerColor = slateChipBg,
+					                height = 42.dp,
+					                modifier = Modifier.fillMaxWidth()
+					            ) {
+					                Icon(Icons.Default.Tv, contentDescription = null, tint = Color(0xFFFF6D00), modifier = Modifier.size(18.dp))
+					                Spacer(modifier = Modifier.width(8.dp))
+					                Text("Aggiorna EPG  [ $selectedCountry ]", color = Color.White, fontWeight = FontWeight.Bold)
+					            }
+					
+					            Divider(color = menuCardBorder)
+					
+					            // --- SEZIONE PERSONALIZZAZIONE GRAFICA ---
+					            Row(
+					                modifier = Modifier.fillMaxWidth(),
+					                horizontalArrangement = Arrangement.SpaceBetween,
+					                verticalAlignment = Alignment.CenterVertically
+					            ) {
+					                Text(
+					                    text = "Personalizzazione Grafica",
+					                    style = MaterialTheme.typography.titleMedium,
+					                    fontWeight = FontWeight.Bold,
+					                    color = menuTextColor
+					                )
+					                Surface(
+					                    onClick = {
+					                        channelTextSize = 16f
+					                        logoSize = 48
+					                        epgTextSize = 14f
+					                        appPrefs.edit()
+					                            .putFloat("channel_text_size", 16f)
+					                            .putInt("logo_size", 48)
+					                            .putFloat("epg_text_size", 14f)
+					                            .apply()
+					                    },
+					                    shape = RoundedCornerShape(8.dp),
+					                    color = Color(0xFF161F30),
+					                    border = BorderStroke(1.dp, Color(0xFF00E5FF).copy(alpha = 0.6f))
+					                ) {
+					                    Text(
+					                        text = "Reset",
+					                        style = MaterialTheme.typography.labelSmall,
+					                        color = Color(0xFF00E5FF),
+					                        fontWeight = FontWeight.Bold,
+					                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+					                    )
+					                }
+					            }
+					
+					            // 1. Card Regolazione Testo Canali
+					            GraphicControlCard(
+					                title = "Testo Nome Canale",
+					                valueLabel = "${channelTextSize.toInt()} sp",
+					                value = channelTextSize,
+					                valueRange = 12f..24f,
+					                steps = 11,
+					                cardBg = menuCardColor,
+					                cardBorder = menuCardBorder,
+					                textColor = menuTextColor,
+					                onValueChange = { newValue ->
+					                    val rounded = kotlin.math.round(newValue)
+					                    channelTextSize = rounded
+					                    appPrefs.edit().putFloat("channel_text_size", rounded).apply()
+					                },
+					                onStepChange = { delta ->
+					                    val next = (channelTextSize + delta).coerceIn(12f, 24f)
+					                    channelTextSize = next
+					                    appPrefs.edit().putFloat("channel_text_size", next).apply()
+					                }
+					            )
+					
+					            // 2. Card Regolazione Loghi
+					            GraphicControlCard(
+					                title = "Dimensione Loghi",
+					                valueLabel = "$logoSize dp",
+					                value = logoSize.toFloat(),
+					                valueRange = 32f..72f,
+					                steps = 7,
+					                cardBg = menuCardColor,
+					                cardBorder = menuCardBorder,
+					                textColor = menuTextColor,
+					                onValueChange = { newValue ->
+					                    val rounded = newValue.toInt()
+					                    logoSize = rounded
+					                    appPrefs.edit().putInt("logo_size", rounded).apply()
+					                },
+					                onStepChange = { delta ->
+					                    val next = (logoSize + delta.toInt() * 4).coerceIn(32, 72)
+					                    logoSize = next
+					                    appPrefs.edit().putInt("logo_size", next).apply()
+					                }
+					            )
+					
+					            // 3. Card Regolazione Testo EPG
+					            GraphicControlCard(
+					                title = "Testo Guida TV (EPG)",
+					                valueLabel = "${epgTextSize.toInt()} sp",
+					                value = epgTextSize,
+					                valueRange = 10f..20f,
+					                steps = 9,
+					                cardBg = menuCardColor,
+					                cardBorder = menuCardBorder,
+					                textColor = menuTextColor,
+					                onValueChange = { newValue ->
+					                    val rounded = kotlin.math.round(newValue)
+					                    epgTextSize = rounded
+					                    appPrefs.edit().putFloat("epg_text_size", rounded).apply()
+					                },
+					                onStepChange = { delta ->
+					                    val next = (epgTextSize + delta).coerceIn(10f, 20f)
+					                    epgTextSize = next
+					                    appPrefs.edit().putFloat("epg_text_size", next).apply()
+					                }
+					            )
+					
+					            Spacer(modifier = Modifier.height(4.dp))
+					
+					            // --- PULSANTE CHIUDI ---
+					            NeonCyberChip(
+					                onClick = { showSettingsDialog = false },
+					                isActive = true,
+					                activeColor = Color(0xFFEF4444),
+					                containerColor = slateChipBg,
+					                height = 42.dp,
+					                modifier = Modifier.fillMaxWidth()
+					            ) {
+					                Text(
+					                    text = "Chiudi",
+					                    color = Color.White,
+					                    fontWeight = FontWeight.Bold
+					                )
+					            }
+					        }
+					    }
+					}
                 }
                 
                 if (showGroupDialog) {
@@ -960,7 +966,7 @@ class ChannelsActivity : ComponentActivity() {
 				                    modifier = Modifier.fillMaxWidth(),
 				                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
 				                ) {
-                                    Text(
+				                    Text(
 				                        text = "Chiudi",
 				                        color = Color(0xFFEF4444),
 				                        fontWeight = FontWeight.Bold
@@ -1094,105 +1100,110 @@ class ChannelsActivity : ComponentActivity() {
                                 }
                             }
 
-                            // --- I 3 BOTTONI FILTRO IN STILE NEON CYBER ---
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = if (isLandscape) 6.dp else 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // 1. Bottone PREFERITI (Rosa/Fucsia Neon)
-                                NeonCyberChip(
-                                    onClick = {
-                                        showOnlyFavorites = !showOnlyFavorites
-                                        if (showOnlyFavorites) {
-                                            selectedGroup = null
-                                            showOnlyEpg = false
-                                        }
-                                    },
-                                    isActive = showOnlyFavorites,
-                                    activeColor = Color(0xFFFF2DAA),
-                                    cornerRadius = 12.dp,
-                                    height = 38.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Favorite,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (showOnlyFavorites) Color(0xFFFF2DAA) else Color.LightGray
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Preferiti",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (showOnlyFavorites) Color.White else Color.LightGray,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                // 2. Bottone GRUPPI (verde)
-                                val isGroupActive = selectedGroup != null || showGroupDialog
-                                NeonCyberChip(
-                                    onClick = { showGroupDialog = true },
-                                    isActive = isGroupActive,
-                                    activeColor = Color(0xFF00E676),   // 👈 Verde Neon brillante
-                                    cornerRadius = 12.dp,
-                                    height = 38.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.List,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (isGroupActive) Color(0xFF00E676) else Color.LightGray
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = selectedGroup ?: "Gruppi",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isGroupActive) Color.White else Color.LightGray,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                // 3. Bottone GUIDA TV (Arancione Neon)
-                                NeonCyberChip(
-                                    onClick = {
-                                        showOnlyEpg = !showOnlyEpg
-                                        if (showOnlyEpg) {
-                                            showOnlyFavorites = false
-                                            selectedGroup = null
-                                        }
-                                    },
-                                    isActive = showOnlyEpg,
-                                    activeColor = Color(0xFFFF6D00),
-                                    cornerRadius = 12.dp,
-                                    height = 38.dp,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Tv,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (showOnlyEpg) Color(0xFFFF6D00) else Color.LightGray
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Guida TV",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (showOnlyEpg) Color.White else Color.LightGray,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                            // --- 3 BOTTONI FILTRO IN STILE NEON CYBER ---
+							val slateChipBg: Color? = if (!darkTheme) Color(0xFF1F2937) else null
+							
+							Row(
+							    modifier = Modifier
+							        .fillMaxWidth()
+							        .padding(bottom = if (isLandscape) 6.dp else 12.dp),
+							    horizontalArrangement = Arrangement.spacedBy(8.dp),
+							    verticalAlignment = Alignment.CenterVertically
+							) {
+							    // 1. Bottone PREFERITI (Rosa/Fucsia Neon)
+							    NeonCyberChip(
+							        onClick = {
+							            showOnlyFavorites = !showOnlyFavorites
+							            if (showOnlyFavorites) {
+							                selectedGroup = null
+							                showOnlyEpg = false
+							            }
+							        },
+							        isActive = showOnlyFavorites,
+							        activeColor = Color(0xFFFF2DAA),
+							        containerColor = slateChipBg,
+							        cornerRadius = 12.dp,
+							        height = 38.dp,
+							        modifier = Modifier.weight(1f)
+							    ) {
+							        Icon(
+							            imageVector = Icons.Default.Favorite,
+							            contentDescription = null,
+							            modifier = Modifier.size(15.dp),
+							            tint = if (showOnlyFavorites) Color(0xFFFF2DAA) else Color.LightGray
+							        )
+							        Spacer(modifier = Modifier.width(5.dp))
+							        Text(
+							            text = "Preferiti",
+							            maxLines = 1,
+							            style = MaterialTheme.typography.labelMedium,
+							            fontWeight = FontWeight.Bold,
+							            color = if (showOnlyFavorites) Color.White else Color.LightGray,
+							            overflow = TextOverflow.Ellipsis
+							        )
+							    }
+							
+							    // 2. Bottone GRUPPI (verde)
+							    val isGroupActive = selectedGroup != null || showGroupDialog
+							    NeonCyberChip(
+							        onClick = { showGroupDialog = true },
+							        isActive = isGroupActive,
+							        activeColor = Color(0xFF00E676),   // 👈 Verde Neon brillante
+							        containerColor = slateChipBg,
+							        cornerRadius = 12.dp,
+							        height = 38.dp,
+							        modifier = Modifier.weight(1f)
+							    ) {
+							        Icon(
+							            imageVector = Icons.Default.List,
+							            contentDescription = null,
+							            modifier = Modifier.size(15.dp),
+							            tint = if (isGroupActive) Color(0xFF00E676) else Color.LightGray
+							        )
+							        Spacer(modifier = Modifier.width(5.dp))
+							        Text(
+							            text = selectedGroup ?: "Gruppi",
+							            maxLines = 1,
+							            style = MaterialTheme.typography.labelMedium,
+							            fontWeight = FontWeight.Bold,
+							            color = if (isGroupActive) Color.White else Color.LightGray,
+							            overflow = TextOverflow.Ellipsis
+							        )
+							    }
+							
+							    // 3. Bottone GUIDA TV (Arancione Neon)
+							    NeonCyberChip(
+							        onClick = {
+							            showOnlyEpg = !showOnlyEpg
+							            if (showOnlyEpg) {
+							                showOnlyFavorites = false
+							                selectedGroup = null
+							            }
+							        },
+							        isActive = showOnlyEpg,
+							        activeColor = Color(0xFFFF6D00),
+							        containerColor = slateChipBg,
+							        cornerRadius = 12.dp,
+							        height = 38.dp,
+							        modifier = Modifier.weight(1f)
+							    ) {
+							        Icon(
+							            imageVector = Icons.Default.Tv,
+							            contentDescription = null,
+							            modifier = Modifier.size(15.dp),
+							            tint = if (showOnlyEpg) Color(0xFFFF6D00) else Color.LightGray
+							        )
+							        Spacer(modifier = Modifier.width(5.dp))
+							        Text(
+							            text = "Guida TV",
+							            maxLines = 1,
+							            style = MaterialTheme.typography.labelMedium,
+							            fontWeight = FontWeight.Bold,
+							            color = if (showOnlyEpg) Color.White else Color.LightGray,
+							            overflow = TextOverflow.Ellipsis
+							        )
+							    }
+							}
                             // --- BANNER CON ICONA VERA QUANDO LA LISTA È AGGIORNATA ---
                             successBannerText?.let { message ->
                                 Surface(
@@ -2175,100 +2186,106 @@ class ChannelsActivity : ComponentActivity() {
 
     @Composable
 	fun NeonCyberChip(
-        onClick: () -> Unit,
-        modifier: Modifier = Modifier,
-        isActive: Boolean = true,
-        activeColor: Color = Color(0xFF00E5FF), // Ciano neon di default
-        inactiveColor: Color = Color(0xFF4A5060), // Grigio spento
-        cornerRadius: Dp = 16.dp,
-        height: Dp = 38.dp,
-        content: @Composable RowScope.() -> Unit
-    ) {
-        val interactionSource = remember { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-        val controlBgColor = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) Color(0xFF161922) else Color(0xFF3B4D63)
-        val currentNeonColor by animateColorAsState(
-            targetValue = if (isActive || isPressed) activeColor else inactiveColor,
-            animationSpec = tween(durationMillis = 300),
-            label = "neonColor"
-        )
-
-        val borderWidth by animateDpAsState(
-            targetValue = if (isPressed) 2.5.dp else if (isActive) 1.5.dp else 1.dp,
-            label = "borderWidth"
-        )
-
-        val glowAlpha by animateFloatAsState(
-            targetValue = if (isPressed) 1f else if (isActive) 0.8f else 0.4f,
-            label = "glowAlpha"
-        )
-
-        val scale by animateFloatAsState(
-            targetValue = if (isPressed) 0.95f else 1f,
-            label = "scale"
-        )
-
-        val blurRadius by animateDpAsState(
-            targetValue = if (isPressed) 16.dp else if (isActive) 10.dp else 0.dp,
-            label = "blurRadius"
-        )
-
-        Surface(
-            onClick = onClick,
-            color = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) Color(0xFF161922) else Color(0xFF3B4D63),
-            shape = RoundedCornerShape(cornerRadius),
-            border = BorderStroke(
-                width = borderWidth,
-                color = currentNeonColor.copy(alpha = glowAlpha)
-            ),
-            interactionSource = interactionSource,
-            modifier = modifier
-                .height(height)
-                .graphicsLayer(scaleX = scale, scaleY = scale)
-                .drawBehind {
-                    if (isActive || isPressed) {
-                        // 1. Salviamo tutte le metriche qui dentro (dove DrawScope è attivo)
-                        val w = size.width
-                        val h = size.height
-                        val cornerPx = cornerRadius.toPx()
-                        val offsetPx = 2.dp.toPx()
-                        val blurPx = blurRadius.toPx().coerceAtLeast(1f)
-
-                        drawIntoCanvas { canvas ->
-                            val nativePaint = android.graphics.Paint().apply {
-                                isAntiAlias = true
-                                color = android.graphics.Color.argb(
-                                    (currentNeonColor.alpha * (if (isPressed) 0.65f else 0.35f) * 255).toInt(),
-                                    (currentNeonColor.red * 255).toInt(),
-                                    (currentNeonColor.green * 255).toInt(),
-                                    (currentNeonColor.blue * 255).toInt()
-                                )
-                                maskFilter = android.graphics.BlurMaskFilter(
-                                    blurPx,
-                                    android.graphics.BlurMaskFilter.Blur.NORMAL
-                                )
-                            }
-                            canvas.nativeCanvas.drawRoundRect(
-                                -offsetPx,
-                                -offsetPx,
-                                w + offsetPx,
-                                h + offsetPx,
-                                cornerPx,
-                                cornerPx,
-                                nativePaint
-                            )
-                        }
-                    }
-                }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                content = content
-            )
-        }
-    }           
+	    onClick: () -> Unit,
+	    modifier: Modifier = Modifier,
+	    isActive: Boolean = true,
+	    activeColor: Color = Color(0xFF00E5FF), // Ciano neon di default
+	    inactiveColor: Color = Color(0xFF4A5060), // Grigio spento
+	    containerColor: Color? = null,
+	    cornerRadius: Dp = 16.dp,
+	    height: Dp = 38.dp,
+	    content: @Composable RowScope.() -> Unit
+	) {
+	    val interactionSource = remember { MutableInteractionSource() }
+	    val isPressed by interactionSource.collectIsPressedAsState()
+        val defaultBgColor = if (MaterialTheme.colorScheme.background == Color(0xFF0B0F19)) {
+	        Color(0xFF161922)
+	    } else {
+	        Color(0xFF3B4D63)
+	    }
+	    val resolvedBgColor = containerColor ?: defaultBgColor
+	
+	    val currentNeonColor by animateColorAsState(
+	        targetValue = if (isActive || isPressed) activeColor else inactiveColor,
+	        animationSpec = tween(durationMillis = 300),
+	        label = "neonColor"
+	    )
+	
+	    val borderWidth by animateDpAsState(
+	        targetValue = if (isPressed) 2.5.dp else if (isActive) 1.5.dp else 1.dp,
+	        label = "borderWidth"
+	    )
+	
+	    val glowAlpha by animateFloatAsState(
+	        targetValue = if (isPressed) 1f else if (isActive) 0.8f else 0.4f,
+	        label = "glowAlpha"
+	    )
+	
+	    val scale by animateFloatAsState(
+	        targetValue = if (isPressed) 0.95f else 1f,
+	        label = "scale"
+	    )
+	
+	    val blurRadius by animateDpAsState(
+	        targetValue = if (isPressed) 16.dp else if (isActive) 10.dp else 0.dp,
+	        label = "blurRadius"
+	    )
+	
+	    Surface(
+	        onClick = onClick,
+	        color = resolvedBgColor,
+	        shape = RoundedCornerShape(cornerRadius),
+	        border = BorderStroke(
+	            width = borderWidth,
+	            color = currentNeonColor.copy(alpha = glowAlpha)
+	        ),
+	        interactionSource = interactionSource,
+	        modifier = modifier
+	            .height(height)
+	            .graphicsLayer(scaleX = scale, scaleY = scale)
+	            .drawBehind {
+	                if (isActive || isPressed) {
+	                    val w = size.width
+	                    val h = size.height
+	                    val cornerPx = cornerRadius.toPx()
+	                    val offsetPx = 2.dp.toPx()
+	                    val blurPx = blurRadius.toPx().coerceAtLeast(1f)
+	
+	                    drawIntoCanvas { canvas ->
+	                        val nativePaint = android.graphics.Paint().apply {
+	                            isAntiAlias = true
+	                            color = android.graphics.Color.argb(
+	                                (currentNeonColor.alpha * (if (isPressed) 0.65f else 0.35f) * 255).toInt(),
+	                                (currentNeonColor.red * 255).toInt(),
+	                                (currentNeonColor.green * 255).toInt(),
+	                                (currentNeonColor.blue * 255).toInt()
+	                            )
+	                            maskFilter = android.graphics.BlurMaskFilter(
+	                                blurPx,
+	                                android.graphics.BlurMaskFilter.Blur.NORMAL
+	                            )
+	                        }
+	                        canvas.nativeCanvas.drawRoundRect(
+	                            -offsetPx,
+	                            -offsetPx,
+	                            w + offsetPx,
+	                            h + offsetPx,
+	                            cornerPx,
+	                            cornerPx,
+	                            nativePaint
+	                        )
+	                    }
+	                }
+	            }
+	    ) {
+	        Row(
+	            verticalAlignment = Alignment.CenterVertically,
+	            horizontalArrangement = Arrangement.Center,
+	            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+	            content = content
+	        )
+	    }
+	}
     @Composable
     private fun GraphicControlCard(
         title: String,
@@ -2404,9 +2421,8 @@ class ChannelsActivity : ComponentActivity() {
 	    val clipboardManager = LocalClipboardManager.current
 	
 	    var editableTvgId by remember { mutableStateOf(channel.tvgId.ifBlank { channel.customSid }) }
-	    var searchQuery by remember { mutableStateOf("") }
+        var searchQuery by remember { mutableStateOf("") }
 	    var isDropdownExpanded by remember { mutableStateOf(false) }
-	
 	    val scrollState = rememberScrollState()
 	
 	    // Colore Ciano Neon coordinato per bordi, cursori e accenti
@@ -2658,11 +2674,4 @@ class ChannelsActivity : ComponentActivity() {
         const val EXTRA_EXPIRE_DATE = "extra_expire_date"
     }
 }
-
-             
-
-                                                    
-   
-				               
-
                      
