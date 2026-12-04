@@ -777,8 +777,8 @@ class ChannelsActivity : ComponentActivity() {
                     Dialog(onDismissRequest = { showGroupDialog = false }) {
                         Surface(
                             modifier = Modifier
-                                .fillMaxWidth(0.88f)
-                                .wrapContentHeight(),
+                                .fillMaxWidth(0.94f)
+                                .fillMaxHeight(0.76f),
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(2.dp, Color(0xFF00E5FF))
