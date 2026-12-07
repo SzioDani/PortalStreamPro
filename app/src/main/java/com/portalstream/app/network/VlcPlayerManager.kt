@@ -56,6 +56,7 @@ class VlcPlayerManager(private val context: Context) {
                 add("--file-caching=8000")
                 add("--clock-jitter=-1")
                 add("--clock-synchro=0")
+                add("--http-reconnect")
                 add("--udp-timeout=40000")
                 add("--audio-language=it,ita,italiano")
             }
