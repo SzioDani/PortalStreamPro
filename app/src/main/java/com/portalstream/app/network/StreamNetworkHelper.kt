@@ -20,11 +20,11 @@ data class UiAudioTrack(
 enum class StreamErrorType {
     DECODE_ERROR,
     UNAUTHORIZED,      // 401, 403 (Es. MAC errato, abbonamento scaduto)
-    NOT_FOUND,         // 404 (Canale inesistente)
-    GEO_BLOCKED,       // 456 (Blocco geolocalizzazione / VPN)
-    CONNECTION_LIMIT,  // 424, 429, 458, 459, 462 (Limite connessione / dipendenza / VPN)
-    SERVER_ERROR,      // 500-504 (Problemi sul server)
-    NETWORK_FAILURE,   // Errore di connessione / assenza internet
+    NOT_FOUND,          // 404 (Canale inesistente)
+    GEO_BLOCKED,        // 456 (Blocco geolocalizzazione / VPN)
+    CONNECTION_LIMIT,   // 424, 429, 458, 459, 462 (Limite connessione / dipendenza / VPN)
+    SERVER_ERROR,       // 500-504 (Problemi sul server)
+    NETWORK_FAILURE,    // Errore di connessione / assenza internet
     UNKNOWN
 }
 
@@ -37,15 +37,24 @@ data class StreamErrorResult(
 object StreamNetworkHelper {
 
     private const val FALLBACK_MAG_USER_AGENT =
-        "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG250 stbapp ver: 2 rev: 250 Safari/533.3"
+        "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG250 stbapp ver: 250 Safari/533.3"
 
     /**
      * Rileva automaticamente se lo stream è HLS/Mediaset/DASH (ExoPlayer)
-     * oppure un Portale MAC / MPEG-TS / RTSP (LibVLC).
+     * oppure un Portale MAC / MPEG-TS / RTSP / FILE LOCALE (LibVLC).
      */
     suspend fun shouldUseExoPlayer(urlStr: String, userAgentStr: String?): Boolean = withContext(Dispatchers.IO) {
         val lower = urlStr.trim().lowercase()
         val pathOnly = lower.substringBefore("?")
+
+        // 0. FILE LOCALE (mkv/avi/mp4 dal dispositivo o SAF): NESSUN probe di rete, VLC gestisce
+        //    meglio i contenitori meno comuni e i file con tracce multiple.
+        if (lower.startsWith("file://") ||
+            lower.startsWith("content://") ||
+            (pathOnly.startsWith("/") && Regex("\\.(mkv|avi|mp4|webm|mov|flv|ts|m2ts|3gp|ogm|wmv)$").containsMatchIn(pathOnly))
+        ) {
+            return@withContext false
+        }
 
         // 1. Se è esplicitamente un manifesto HLS o DASH senza token monouso Stalker, usa ExoPlayer
         if ((pathOnly.endsWith(".m3u8") ||
@@ -126,8 +135,48 @@ object StreamNetworkHelper {
         return@withContext false
     }
 
+    // =========================================================================================
+    // TABELLA DIAGNOSTICA UNICA (fonte di verità per TUTTI i messaggi d'errore HTTP dell'app).
+    // Usata sia dal percorso ExoPlayer (codice già in mano, zero richieste extra) sia dal
+    // percorso VLC (probe con token fresco). Un solo posto da aggiornare = messaggi coerenti.
+    //
+    // I codici 4xx/5xx non standard sono quelli realmente usati dai portali IPTV Stalker:
+    //   424 = Failed Dependency  -> sessione/VPN rifiutata dal server
+    //   456 = codice non standard usato dai portali per il GEOBLOCCO dell'IP
+    //   458/459/462 = limiti di connessioni/utenti simultanei del portale
+    // =========================================================================================
+    fun diagnoseHttpCode(code: Int, detail: String? = null): StreamErrorResult {
+        val base = when (code) {
+            401, 403 -> "Accesso rifiutato dal server (HTTP $code): credenziali, MAC o User-Agent non accettati."
+            404 -> "Canale non trovato sul server (HTTP 404): probabilmente rimosso o ID errato."
+            424 -> "Connessione rifiutata (HTTP 424 - Failed Dependency): sessione invalida o VPN/posizione non accettata. Prova a cambiare server VPN o a rieffettuare l'accesso."
+            429 -> "Troppe richieste in poco tempo (HTTP 429): il server ti chiede di aspettare qualche secondo prima di riprovare."
+            456 -> "IP rifiutato dal server (HTTP 456 - geoblocco): il tuo IP non è nella zona consentita. Serve cambiare geolocalizzazione (VPN con nodo adeguato) o il portale è raggiungibile solo dalla nazione giusta."
+            458 -> "Raggiunto il limite di connessioni simultanee (HTTP 458): chiudi la riproduzione su altri dispositivi collegati allo stesso abbonamento e riprova."
+            459 -> "Raggiunto il limite di utenti collegati (HTTP 459): troppi dispositivi usano l'abbonamento in questo momento."
+            462 -> "Connessione rifiutata dal portale (HTTP 462): limite di connessioni raggiunto o sessione non valida."
+            in 500..504 -> "Il server del portale ha un problema interno (HTTP $code): è giù, in sovraccarico o in manutenzione. Non dipende dal tuo dispositivo o dalla VPN."
+            else -> "Errore HTTP inatteso dal server ($code)."
+        }
+        val type = when (code) {
+            401, 403 -> StreamErrorType.UNAUTHORIZED
+            404 -> StreamErrorType.NOT_FOUND
+            424 -> StreamErrorType.CONNECTION_LIMIT
+            429, 458, 459, 462 -> StreamErrorType.CONNECTION_LIMIT
+            456 -> StreamErrorType.GEO_BLOCKED
+            in 500..504 -> StreamErrorType.SERVER_ERROR
+            else -> StreamErrorType.UNKNOWN
+        }
+        // Se il server ha fornito un body, lo accodiamo: aiuta a capire la causa REALE.
+        val message = if (!detail.isNullOrBlank() && detail.length <= 300) "$base Dettaglio dal server: \"$detail\"" else base
+        return StreamErrorResult(message, type, code)
+    }
+
     /**
-     * Verifica il codice di errore HTTP restituendo un oggetto strutturato (Messaggio + Tipo).
+     * Verifica il codice di errore HTTP aprendo UNA richiesta diagnostica (usata come fallback
+     * quando il player non espone il codice, es. LibVLC). Per gli URL con play_token monouso
+     * dei portali Stalker, chiamarla con un token GIÀ CONSUMATO dà un 401 fuorviante:
+     * per quegli URL usa invece StalkerClient.requestFreshStreamUrlForDiagnosis(...).
      */
     suspend fun checkHttpError(urlStr: String, userAgentStr: String?): StreamErrorResult = withContext(Dispatchers.IO) {
         try {
@@ -145,22 +194,16 @@ object StreamNetworkHelper {
             conn.setRequestProperty("User-Agent", effectiveUa)
 
             val responseCode = conn.responseCode
-            val (message, type) = when (responseCode) {
-                200 -> Pair("Impossibile decodificare il flusso video.", StreamErrorType.DECODE_ERROR)
-                401, 403 -> Pair("Accesso rifiutato (HTTP $responseCode). Verifica User-Agent, indirizzo MAC o VPN", StreamErrorType.UNAUTHORIZED)
-                404 -> Pair("Canale non trovato (HTTP 404).", StreamErrorType.NOT_FOUND)
-                424 -> Pair("Errore di dipendenza o connessione (HTTP 424). Possibile limite di connessione o blocco/conflitto VPN.", StreamErrorType.CONNECTION_LIMIT)
-                456 -> Pair("IP rifiutato (HTTP 456). Possibile errore di geolocalizzazione o VPN attiva.", StreamErrorType.GEO_BLOCKED)
-                459 -> Pair("Limite connessioni raggiunto: troppi utenti collegati (HTTP $responseCode).", StreamErrorType.CONNECTION_LIMIT)
-                429, 458, 462 -> Pair("Limite di richieste raggiunto (HTTP $responseCode).", StreamErrorType.CONNECTION_LIMIT)
-                in 500..504 -> Pair("Server non disponibile o temporaneamente offline (HTTP $responseCode).", StreamErrorType.SERVER_ERROR)
-                else -> Pair("Errore HTTP inatteso ($responseCode).", StreamErrorType.UNKNOWN)
+            val serverDetail = try {
+                conn.errorStream?.buffered()?.readBytes()?.toString(Charsets.UTF_8)?.take(300)
+            } catch (_: Exception) {
+                null
             }
             conn.disconnect()
-            return@withContext StreamErrorResult(message, type, responseCode)
+            diagnoseHttpCode(responseCode, serverDetail)
         } catch (e: Exception) {
             Log.e("PlayerDebug", "Errore HTTP check", e)
-            return@withContext StreamErrorResult(
+            StreamErrorResult(
                 message = "Impossibile stabilire una connessione con il server.",
                 type = StreamErrorType.NETWORK_FAILURE
             )
