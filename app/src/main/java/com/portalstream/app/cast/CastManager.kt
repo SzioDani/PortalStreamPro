@@ -238,8 +238,7 @@ object CastManager {
             isRemotePlaying = (status.playerState == MediaStatus.PLAYER_STATE_PLAYING)
             isRemoteBuffering = (status.playerState == MediaStatus.PLAYER_STATE_BUFFERING)
             remotePositionMs = status.streamPosition
-            val durationSec = status.mediaInfo?.duration ?: 0.0
-            remoteDurationMs = if (durationSec > 0) (durationSec * 1000).toLong() else 0L
+            remoteDurationMs = status.mediaInfo?.streamDuration?.coerceAtLeast(0L) ?: 0L
         } catch (e: Exception) {
             Log.w(TAG, "pollRemoteState: ${e.message}")
         }
