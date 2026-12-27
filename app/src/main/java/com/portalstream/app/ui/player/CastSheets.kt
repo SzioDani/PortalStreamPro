@@ -31,12 +31,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.portalstream.app.cast.CastManager
+import com.portalstream.app.cast.DlnaManager
 import kotlinx.coroutines.delay
 
 /**
- * ðŸ“¡ SELETTORE DISPOSITIVI CAST (bottom sheet cyber/neon).
- * Elenca i dispositivi Cast sulla rete (con refresh automatico finchÃ© il foglio Ã¨
- * aperto) e avvia la trasmissione quando l'utente ne sceglie uno.
+ * ðŸ“¡ SELETTORE DISPOSITIVI UNIFICATO (Google Cast + DLNA), stile BubbleUPnP.
+ *
+ * Elenca INSIEME i dispositivi Cast (framework Google) e i renderer DLNA
+ * (SSDP discovery di DlnaManager), con refresh automatico finchÃ© il foglio
+ * Ã¨ aperto. Ogni voce dichiara la tecnologia (badge "CAST" / "DLNA") cosÃ¬
+ * l'utente sa cosa scegliere: il Chromecast per mp4/HLS/mkv, il renderer DLNA
+ * per tutto il resto (inclusi i raw MPEG-TS del portale che il Cast rifiuta).
  */
 @OptIn(ExperimentalMaterial3Api::class) // ModalBottomSheet Ã¨ API sperimentale in material3 1.1.2
 @Composable
@@ -44,13 +49,22 @@ fun CastDevicePickerSheet(
     onDismiss: () -> Unit,
     onDeviceSelected: (routeId: String, deviceName: String) -> Unit
 ) {
-    var routes by remember { mutableStateOf(CastManager.availableRoutes()) }
+    var castRoutes by remember { mutableStateOf(CastManager.availableRoutes()) }
+    var dlnaRenderers by remember { mutableStateOf(DlnaManager.renderers) }
+    var dlnaScanning by remember { mutableStateOf(false) }
 
-    // Refresh periodico dell'elenco finchÃ© il foglio Ã¨ aperto (i device compaiono
-    // sulla rete anche dopo pochi secondi dallo zapping).
+    // Refresh periodico dei dispositivi Cast + discovery DLNA (una tantum per
+    // apertura: SSDP Ã¨ pesante; i device Cast si rinfrescano ogni 3s).
     LaunchedEffect(Unit) {
+        dlnaScanning = true
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            DlnaManager.discoverSafe()
+        }
+        dlnaScanning = false
+        dlnaRenderers = DlnaManager.renderers
         while (true) {
-            routes = CastManager.availableRoutes()
+            castRoutes = CastManager.availableRoutes()
+            dlnaRenderers = DlnaManager.renderers
             delay(3000)
         }
     }
@@ -82,13 +96,13 @@ fun CastDevicePickerSheet(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Dispositivi Chromecast / TV con Cast sulla tua rete",
+                text = "Chromecast / TV con Cast e renderer DLNA sulla tua rete",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.55f)
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (routes.isEmpty()) {
+            if (castRoutes.isEmpty() && dlnaRenderers.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -96,7 +110,8 @@ fun CastDevicePickerSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Nessun dispositivo trovato.\nVerifica che Chromecast/TV e telefono siano sulla stessa rete WiFi.",
+                        text = if (dlnaScanning) "Ricerca dispositivi in corso...\n(SSDP + Cast, qualche secondo)"
+                        else "Nessun dispositivo trovato.\nVerifica che TV/Chromecast e telefono siano sulla stessa rete WiFi.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center
@@ -107,34 +122,23 @@ fun CastDevicePickerSheet(
                     modifier = Modifier.heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(routes) { (routeId, name) ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF161922),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onDeviceSelected(routeId, name) }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CastConnected,
-                                    contentDescription = null,
-                                    tint = Color(0xFF00E5FF),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = name,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                    // --- Dispositivi GOOGLE CAST ---
+                    items(castRoutes) { (routeId, name) ->
+                        DeviceRow(
+                            name = name,
+                            badge = "CAST",
+                            badgeColor = Color(0xFF00E5FF),
+                            onClick = { onDeviceSelected(routeId, name) }
+                        )
+                    }
+                    // --- Renderer DLNA (UPnP) ---
+                    items(dlnaRenderers) { renderer ->
+                        DeviceRow(
+                            name = renderer.name,
+                            badge = "DLNA",
+                            badgeColor = Color(0xFFFF6D00),
+                            onClick = { onDeviceSelected(renderer.id, renderer.name) }
+                        )
                     }
                 }
             }
@@ -142,10 +146,60 @@ fun CastDevicePickerSheet(
     }
 }
 
+/** Riga di un dispositivo: icona + nome + badge della tecnologia. */
+@Composable
+private fun DeviceRow(
+    name: String,
+    badge: String,
+    badgeColor: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF161922),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.CastConnected,
+                contentDescription = null,
+                tint = badgeColor,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = name,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            // Badge tecnologia
+            Text(
+                text = badge,
+                color = badgeColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(badgeColor.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                    .border(1.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
 /**
- * ðŸ“º OVERLAY DI TRASMISSIONE (mostrato sul telefono mentre il Chromecast riproduce).
- * Locandina del contenuto + titolo + play/pausa + seek Â±30s + disconnetti: il
- * " telecomando" mancante in BubbleUPnP, con la grafica cyber/neon dell'app.
+ * ðŸ“º TELECOMANDO DI TRASMISSIONE UNIFICATO (Google Cast o DLNA): mostrato sul
+ * telefono mentre il receiver riproduce. Locandina + titolo + play/pausa +
+ * seek Â±30s + disconnetti. I comandi vengono instradati al manager attivo:
+ * CastManager per il Chromecast, DlnaManager per i renderer UPnP.
  */
 @Composable
 fun CastPlayingOverlay(
@@ -153,13 +207,28 @@ fun CastPlayingOverlay(
     posterUrl: String?,
     onDisconnect: () -> Unit
 ) {
-    // Polling dello stato remoto (posizione/play-pausa) ogni secondo: piÃ¹ robusto dei
-    // listener del framework Cast che cambiano firma tra le versioni.
-    LaunchedEffect(Unit) {
-        while (true) {
-            CastManager.pollRemoteState()
-            delay(1000)
+    val isDlna = DlnaManager.isDlnaCasting
+
+    // Polling dello stato remoto ogni secondo (posizione/play-pausa/durata):
+    // cosÃ¬ il telecomando funziona per entrambe le tecnologie.
+    LaunchedEffect(isDlna) {
+        if (!isDlna) {
+            while (true) {
+                CastManager.pollRemoteState()
+                delay(1000)
+            }
         }
+        // DLNA: DlnaManager ha giÃ  il suo poller interno (avviato in connectAndPlay)
+    }
+
+    val remotePlaying = if (isDlna) DlnaManager.isRemotePlaying else CastManager.isRemotePlaying
+    val remoteBuffering = if (isDlna) false else CastManager.isRemoteBuffering
+    val remotePos = if (isDlna) DlnaManager.remotePositionMs else CastManager.remotePositionMs
+    val remoteDur = if (isDlna) DlnaManager.remoteDurationMs else CastManager.remoteDurationMs
+    val connectionLine = if (isDlna) {
+        "DLNA â€¢ ${DlnaManager.currentDeviceName}"
+    } else {
+        CastManager.connectionText.ifBlank { "Trasmissione attiva" }
     }
 
     Surface(
@@ -191,13 +260,13 @@ fun CastPlayingOverlay(
             Icon(
                 imageVector = Icons.Default.CastConnected,
                 contentDescription = null,
-                tint = Color(0xFF00E5FF),
+                tint = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
                 modifier = Modifier.size(34.dp)
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = CastManager.connectionText.ifBlank { "Trasmissione attiva" },
-                color = Color(0xFF00E5FF),
+                text = connectionLine,
+                color = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
                 style = MaterialTheme.typography.labelLarge
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -211,20 +280,22 @@ fun CastPlayingOverlay(
                 overflow = TextOverflow.Ellipsis
             )
 
-            if (CastManager.isRemoteBuffering) {
+            if (remoteBuffering) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Buffering...", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
             }
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Controlli: -30s / play-pausa / +30s
+            // Controlli: -30s / play-pausa / +30s (instradati al manager attivo)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = { CastManager.seekBy(-30000L) },
+                    onClick = {
+                        if (isDlna) DlnaManager.seekBy(-30000L) else CastManager.seekBy(-30000L)
+                    },
                     modifier = Modifier
                         .size(52.dp)
                         .background(Color.White.copy(alpha = 0.12f), CircleShape)
@@ -237,24 +308,37 @@ fun CastPlayingOverlay(
                     )
                 }
                 IconButton(
-                    onClick = { if (CastManager.isRemotePlaying) CastManager.pause() else CastManager.play() },
+                    onClick = {
+                        if (isDlna) {
+                            if (DlnaManager.isRemotePlaying) DlnaManager.pause() else DlnaManager.play()
+                        } else {
+                            if (CastManager.isRemotePlaying) CastManager.pause() else CastManager.play()
+                        }
+                    },
                     modifier = Modifier
                         .size(64.dp)
                         .background(
-                            Brush.radialGradient(listOf(Color(0xFF00E5FF).copy(alpha = 0.25f), Color.Transparent)),
+                            Brush.radialGradient(
+                                listOf(
+                                    (if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF)).copy(alpha = 0.25f),
+                                    Color.Transparent
+                                )
+                            ),
                             shape = CircleShape
                         )
-                        .border(1.5.dp, Color(0xFF00E5FF), CircleShape)
+                        .border(1.5.dp, if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF), CircleShape)
                 ) {
                     Icon(
-                        imageVector = if (CastManager.isRemotePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (CastManager.isRemotePlaying) "Pausa" else "Play",
-                        tint = Color(0xFF00E5FF),
+                        imageVector = if (remotePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (remotePlaying) "Pausa" else "Play",
+                        tint = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
                         modifier = Modifier.size(38.dp)
                     )
                 }
                 IconButton(
-                    onClick = { CastManager.seekBy(30000L) },
+                    onClick = {
+                        if (isDlna) DlnaManager.seekBy(30000L) else CastManager.seekBy(30000L)
+                    },
                     modifier = Modifier
                         .size(52.dp)
                         .background(Color.White.copy(alpha = 0.12f), CircleShape)
@@ -269,14 +353,13 @@ fun CastPlayingOverlay(
             }
 
             // Barra di avanzamento (solo VOD con durata nota)
-            if (CastManager.remoteDurationMs > 0) {
+            if (remoteDur > 0) {
                 Spacer(modifier = Modifier.height(20.dp))
-                val progress = (CastManager.remotePositionMs.toFloat() / CastManager.remoteDurationMs)
-                    .coerceIn(0f, 1f)
+                val progress = (remotePos.toFloat() / remoteDur).coerceIn(0f, 1f)
                 @Suppress("DEPRECATION") // material3 1.1.2: overload classico (il lambda arriva nel 1.2)
                 LinearProgressIndicator(
                     progress = progress,
-                    color = Color(0xFF00E5FF),
+                    color = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
                     trackColor = Color.White.copy(alpha = 0.15f),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -285,13 +368,13 @@ fun CastPlayingOverlay(
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = formatMs(CastManager.remotePositionMs),
+                        text = formatMs(remotePos),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 12.sp
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = formatMs(CastManager.remoteDurationMs),
+                        text = formatMs(remoteDur),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 12.sp
                     )
