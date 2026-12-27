@@ -161,14 +161,44 @@ object CastManager {
         }
     }
 
+    /** Riconosce un file locale (da trasmettere via LocalStreamServer). */
+    private fun isLocalContent(url: String): Boolean =
+        url.startsWith("file:") || url.startsWith("content:") ||
+            (url.startsWith("/") && !url.contains("torrent_stream"))
+
+    /** MIME per estensione del file locale da servire al receiver. */
+    private fun guessMimeType(url: String): String {
+        val lower = url.substringBefore("?").lowercase(Locale.ROOT)
+        return when {
+            lower.endsWith(".mkv") -> "video/x-matroska"
+            lower.endsWith(".webm") -> "video/webm"
+            lower.endsWith(".avi") -> "video/x-msvideo"
+            lower.endsWith(".mov") -> "video/quicktime"
+            lower.endsWith(".mp4") || lower.endsWith(".m4v") -> "video/mp4"
+            lower.endsWith(".ts") || lower.endsWith(".m2ts") -> "video/mp2t"
+            lower.endsWith(".flv") -> "video/x-flv"
+            lower.endsWith(".wmv") -> "video/x-ms-wmv"
+            lower.endsWith(".3gp") -> "video/3gpp"
+            else -> "video/mp4"
+        }
+    }
+
     /**
-     * Un contenuto è trasmettibile SOLO se il receiver Chromecast può decodificarlo:
-     * sì per mp4/HLS/DASH/mkv/webm e VOD Xtream, NO per i raw MPEG-TS dei portali MAC.
+     * Un contenuto è trasmettibile SOLO se il receiver può decodificarlo:
+     * sì per mp4/HLS/DASH/mkv/webm/avi/mov e VOD Xtream, NO per i raw MPEG-TS
+     * dei portali MAC (che il Chromecast non demuxa da solo).
+     * I FILE LOCALI sono sempre trasmettibili: vengono serviti dal telefono
+     * tramite LocalStreamServer (streaming locale via HTTP), come BubbleUPnP.
      */
     fun isCastable(url: String): Boolean {
         val lower = url.substringBefore("?").lowercase(Locale.ROOT)
+        // File locale (file://, content://, percorso): sempre sì, via LocalStreamServer
+        if (url.startsWith("file:") || url.startsWith("content:") ||
+            (url.startsWith("/") && !url.contains("torrent_stream"))
+        ) return true
         return lower.endsWith(".mp4") || lower.endsWith(".m3u8") || lower.endsWith(".mpd") ||
-            lower.endsWith(".mkv") || lower.endsWith(".webm") ||
+            lower.endsWith(".mkv") || lower.endsWith(".webm") || lower.endsWith(".avi") ||
+            lower.endsWith(".mov") ||
             url.contains("/movie/", ignoreCase = true) || url.contains("/series/", ignoreCase = true) ||
             url.contains("hls", ignoreCase = true)
     }
@@ -176,6 +206,8 @@ object CastManager {
     /**
      * Lancia la trasmissione del contenuto sul dispositivo Cast già connesso (la sessione
      * viene avviata dal selettore di sistema quando l'utente sceglie il device).
+     * Se [url] è un file locale, lo mette in streaming dal telefono tramite
+     * LocalStreamServer e trasmette l'URL locale al receiver.
      */
     fun loadCurrentContent(url: String, title: String, posterUrl: String?) {
         val client = castContext?.sessionManager?.currentCastSession?.remoteMediaClient
@@ -183,16 +215,37 @@ object CastManager {
             Log.w(TAG, "Nessuna sessione Cast attiva: impossibile trasmettere")
             return
         }
+        // File locale? Servilo dal telefono (il receiver NON può aprire content://)
+        val effectiveUrl: String
+        val effectiveMime: String?
+        val ctx = appContext
+        if (ctx != null && isLocalContent(url)) {
+            effectiveUrl = try {
+                LocalStreamServer.startFor(ctx, android.net.Uri.parse(url), guessMimeType(url))
+            } catch (e: Exception) {
+                Log.e(TAG, "Impossibile servire il file locale: ${e.message}")
+                return
+            }
+            effectiveMime = LocalStreamServer.servedMimeType
+        } else {
+            effectiveUrl = url
+            effectiveMime = null
+        }
+
         currentTitle = title
         currentPosterUrl = posterUrl
         isRemoteBuffering = true
 
         val lower = url.substringBefore("?").lowercase(Locale.ROOT)
         val contentType = when {
+            effectiveMime != null -> effectiveMime
             lower.endsWith(".m3u8") -> "application/x-mpegurl"
             lower.endsWith(".mpd") -> "application/dash+xml"
             lower.endsWith(".webm") -> "video/webm"
-            else -> "video/mp4" // mkv e container generici: il receiver prova la demux
+            lower.endsWith(".mkv") -> "video/x-matroska"
+            lower.endsWith(".avi") -> "video/x-msvideo"
+            lower.endsWith(".ts") || lower.endsWith(".m2ts") -> "video/mp2t"
+            else -> "video/mp4"
         }
         // I live (m3u8/Xtream live) vanno dichiarati LIVE al receiver per seek corretti
         val isLive = url.contains("/live/", ignoreCase = true) || lower.endsWith(".m3u8")
@@ -238,6 +291,9 @@ object CastManager {
             isRemotePlaying = (status.playerState == MediaStatus.PLAYER_STATE_PLAYING)
             isRemoteBuffering = (status.playerState == MediaStatus.PLAYER_STATE_BUFFERING)
             remotePositionMs = status.streamPosition
+            // FIX UTENTE (v4→v5): MediaInfo.duration NON esiste nel cast-framework
+            // 21.3.0 ("Unresolved reference: duration"); il campo reale è
+            // streamDuration, già in millisecondi.
             remoteDurationMs = status.mediaInfo?.streamDuration?.coerceAtLeast(0L) ?: 0L
         } catch (e: Exception) {
             Log.w(TAG, "pollRemoteState: ${e.message}")
