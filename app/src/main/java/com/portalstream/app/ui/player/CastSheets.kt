@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
  * Elenca i dispositivi Cast sulla rete (con refresh automatico finchÃ© il foglio Ã¨
  * aperto) e avvia la trasmissione quando l'utente ne sceglie uno.
  */
+@OptIn(ExperimentalMaterial3Api::class) // ModalBottomSheet Ã¨ API sperimentale in material3 1.1.2
 @Composable
 fun CastDevicePickerSheet(
     onDismiss: () -> Unit,
