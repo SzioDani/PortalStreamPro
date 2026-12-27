@@ -2711,5 +2711,4 @@ class ChannelsActivity : ComponentActivity() {
         const val EXTRA_MAC = "extra_mac"
         const val EXTRA_EXPIRE_DATE = "extra_expire_date"
     }
-}
-                     
+}                     
