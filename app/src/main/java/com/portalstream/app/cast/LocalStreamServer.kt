@@ -75,7 +75,13 @@ object LocalStreamServer {
         )
         val port = serverSocket?.localPort
             ?: throw LocalStreamException("Server locale non avviato")
-        return "http://$ip:$port/$SERVER_ID/${fileNameOf(fileUri)}"
+        // FIX DLNA (v6): il nome file va URL-ENCODATO: uno spazio o un carattere
+        // speciale nel nome ("Il Film 4K.mkv") rendeva l'URI invalido per i
+        // renderer DLNA, che rifiutavano il SetAVTransportURI. URLEncoder usa
+        // '+' per gli spazi (formato query): nelle PATH lo spazio è %20.
+        val encodedName = java.net.URLEncoder.encode(fileNameOf(fileUri), "UTF-8")
+            .replace("+", "%20")
+        return "http://$ip:$port/$SERVER_ID/$encodedName"
     }
 
     /** MIME del file correntemente servito (per la UI e il receiver). */
