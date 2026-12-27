@@ -56,9 +56,10 @@ object LocalStreamServer {
             throw LocalStreamException("File non leggibile o vuoto: $fileUri")
         }
         if (!running.get()) {
+            // NB: ServerSocket(0) = porta libera automatica. performancePreferences
+            // NON esiste su Android (è java.net(Socket) desktop): rimosso.
             val socket = ServerSocket(0).apply {
                 reuseAddress = true
-                performancePreferences(0, 1, 2) // priorità latenza > banda
             }
             serverSocket = socket
             running.set(true)
@@ -72,7 +73,9 @@ object LocalStreamServer {
         val ip = getLocalIpAddress() ?: throw LocalStreamException(
             "Nessun IP locale: connetti telefono e TV alla stessa rete WiFi"
         )
-        return "http://$ip:${socket.localPort}/$SERVER_ID/${fileNameOf(fileUri)}"
+        val port = serverSocket?.localPort
+            ?: throw LocalStreamException("Server locale non avviato")
+        return "http://$ip:$port/$SERVER_ID/${fileNameOf(fileUri)}"
     }
 
     /** MIME del file correntemente servito (per la UI e il receiver). */
@@ -127,7 +130,13 @@ object LocalStreamServer {
     private fun handleClient(client: Socket) {
         try {
             client.soTimeout = 15000
-            val requestLine = client.getInputStream().bufferedReader(Charsets.UTF_8).readLine() ?: return
+            val input = client.getInputStream()
+            // UN SOLO reader per tutta la richiesta: due BufferedReader separati
+            // sullo stesso stream si rubano i byte dal buffer interno e gli
+            // header successivi (Range!) andrebbero persi -> timeout 15s e
+            // connessione morta sul receiver.
+            val reader = input.bufferedReader(Charsets.UTF_8)
+            val requestLine = reader.readLine() ?: return
             Log.d(TAG, "Richiesta: $requestLine da ${client.inetAddress.hostAddress}")
             val parts = requestLine.split(" ")
             if (parts.size < 2 || parts[0] != "GET" && parts[0] != "HEAD") {
@@ -138,7 +147,19 @@ object LocalStreamServer {
                 respondError(client, 404, "Not Found")
                 return
             }
-            val rangeHeader = readHeader(client, "Range")
+            // Legge TUTTI gli header con lo stesso reader finché la riga vuota
+            var rangeHeader: String? = null
+            var line = reader.readLine()
+            while (line != null && line.isNotBlank()) {
+                val idx = line.indexOf(':')
+                if (idx > 0) {
+                    val key = line.substring(0, idx).trim()
+                    if (key.equals("Range", ignoreCase = true)) {
+                        rangeHeader = line.substring(idx + 1).trim()
+                    }
+                }
+                line = reader.readLine()
+            }
             val uri = servedUri ?: run {
                 respondError(client, 503, "Service Unavailable")
                 return
@@ -154,32 +175,39 @@ object LocalStreamServer {
         }
     }
 
-    // Legge gli header fino alla riga vuota e restituisce il valore di [name]
-    private fun readHeader(client: Socket, name: String): String? {
-        val reader = client.getInputStream().bufferedReader(Charsets.UTF_8)
-        var current: String? = reader.readLine()
-        while (current != null && current.isNotBlank()) {
-            val idx = current.indexOf(':')
-            if (idx > 0) {
-                val key = current.substring(0, idx).trim()
-                if (key.equals(name, ignoreCase = true)) {
-                    return current.substring(idx + 1).trim()
-                }
-            }
-            current = reader.readLine()
-        }
-        return null
-    }
-
     private fun respondHead(client: Socket, uri: Uri, rangeHeader: String?) {
         val size = servedSize.takeIf { it > 0 } ?: measureSize(uri)
-        writeHeaders(client, size, rangeHeader, body = false)
-        client.getOutputStream().flush()
+        if (size <= 0) {
+            respondError(client, 404, "Not Found")
+            return
+        }
+        // HEAD: alcuni receiver mandano Range=0- per sondare: risponde 206 con
+        // lo stesso intervallo che restituirebbe il GET.
+        var start = 0L
+        var end = size - 1
+        var partial = false
+        if (rangeHeader != null) {
+            val m = Regex("bytes=(\\d*)-(\\d*)").find(rangeHeader)
+            if (m != null) {
+                partial = true
+                start = m.groupValues[1].toLongOrNull() ?: 0L
+                end = m.groupValues[2].toLongOrNull()?.coerceAtMost(size - 1) ?: (size - 1)
+                if (start >= size) {
+                    respondError(client, 416, "Range Not Satisfiable")
+                    return
+                }
+            }
+        }
+        writeHeaders(client, size, start, end, partial, body = false)
     }
 
     private fun respondGet(client: Socket, uri: Uri, rangeHeader: String?) {
         val context = resolverContext ?: return
         val size = servedSize.takeIf { it > 0 } ?: measureSize(uri)
+        if (size <= 0) {
+            respondError(client, 404, "Not Found")
+            return
+        }
         var start = 0L
         var end = size - 1
         var partial = false
@@ -195,7 +223,9 @@ object LocalStreamServer {
                 }
             }
         }
-        writeHeaders(client, size, if (partial) "bytes=$start-$end" else null, body = true, partial = partial)
+        // 206 + Content-Range CORRETTI: senza di questi il receiver (Chromecast)
+        // non può fare seek, e una Content-Length sbagliata corrompe il download.
+        writeHeaders(client, size, start, end, partial, body = true)
         val out = client.getOutputStream()
         context.contentResolver.openInputStream(uri)?.use { input ->
             var toSkip = start
@@ -210,24 +240,22 @@ object LocalStreamServer {
     }
 
     private fun writeHeaders(
-        client: Socket, size: Long, contentRange: String?, body: Boolean, partial: Boolean = false
+        client: Socket, size: Long, start: Long, end: Long, partial: Boolean, body: Boolean
     ) {
         val out = client.getOutputStream()
         val status = if (partial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
+        // Lunghezza del corpo INVIATO: end-start+1 (NON la dimensione totale!)
+        val bodyLength = (end - start + 1).coerceAtLeast(0L)
         val headers = buildString {
             append(status).append("\r\n")
             append("Server: PortalStreamPro\r\n")
             append("Content-Type: ").append(servedMime).append("\r\n")
             append("Accept-Ranges: bytes\r\n")
-            append("Content-Length: ").append(if (contentRange != null) {
-                contentRange.substringAfter("bytes=").substringBefore('.').let {
-                    // "start-end" -> lunghezza = end-start+1
-                    val s = it.substringBefore('-').toLongOrNull() ?: 0L
-                    val e = size - 1
-                    (e - s + 1).coerceAtLeast(0)
-                }
-            } else size).append("\r\n")
-            if (contentRange != null) append("Content-Range: bytes ").append(contentRange).append("/").append(size).append("\r\n")
+            append("Content-Length: ").append(bodyLength).append("\r\n")
+            if (partial) {
+                append("Content-Range: bytes ").append(start).append('-').append(end)
+                    .append('/').append(size).append("\r\n")
+            }
             append("Connection: close\r\n")
             append("Cache-Control: no-store\r\n")
             append("\r\n")
@@ -239,13 +267,16 @@ object LocalStreamServer {
     private fun copyStream(input: java.io.InputStream, out: OutputStream, maxBytes: Long) {
         val buf = ByteArray(64 * 1024)
         var remaining = maxBytes
-        var read: Int
-        while (remaining > 0 && input.read(buf).also { read = it } >= 0) {
-            val chunk = minOf(read, remaining.toInt())
+        var sent = 0L
+        while (remaining > 0) {
+            val read = input.read(buf)
+            if (read < 0) break
+            val chunk = minOf(read.toLong(), remaining).toInt()
             out.write(buf, 0, chunk)
             remaining -= chunk
+            sent += chunk
         }
-        if (remaining == maxBytes) Log.w(TAG, "Nessun byte inviato (file non leggibile?)")
+        if (sent == 0L) Log.w(TAG, "Nessun byte inviato (file non leggibile?)")
     }
 
     private fun respondError(client: Socket, code: Int, message: String) {
