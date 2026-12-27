@@ -89,7 +89,10 @@ class ExoPlayerManager(private val context: Context) {
         onPlayingState: (Boolean) -> Unit,
         onAudioTracksUpdated: (List<UiAudioTrack>, Int, String) -> Unit,
         onFormatRefreshNeeded: () -> Unit,
-        onError: () -> Unit
+        // FIX DIAGNOSI ERRORI: passa il codice HTTP REALE ricevuto dal player (es. 456 geoblock).
+        // Prima il codice veniva perso e l'activity rifaceva la richiesta con un token ormai
+        // consumato, ottenendo un 401/403 fuorviante ("verifica MAC") invece del vero errore.
+        onError: (httpCode: Int?, errorDescription: String?) -> Unit
     ): ExoPlayer {
         // Aggiorniamo le variabili di stato interne con quelle passate
         if (aspectRatio != null) currentAspectRatio = aspectRatio
@@ -179,15 +182,19 @@ class ExoPlayerManager(private val context: Context) {
 
             override fun onPlayerError(error: PlaybackException) {
                 val cause = error.cause
+                var httpCode: Int? = null
+                var httpBody = ""
                 if (cause is HttpDataSource.InvalidResponseCodeException) {
+                    httpCode = cause.responseCode
                     val bodyPreview = try {
                         String(cause.responseBody, Charsets.UTF_8).take(200).replace("\n", " ")
                     } catch (_: Exception) {
                         ""
                     }
+                    httpBody = bodyPreview
                     Log.e(
                         "PlayerDebug",
-                        "❌ [ExoPlayer HTTP ${cause.responseCode}] URL=$streamUrl | Msg=${cause.responseMessage} | Body='$bodyPreview'"
+                        "❌ [ExoPlayer HTTP $httpCode] URL=$streamUrl | Msg=${cause.responseMessage} | Body='$bodyPreview'"
                     )
                 } else {
                     Log.e(
@@ -198,7 +205,9 @@ class ExoPlayerManager(private val context: Context) {
                 }
                 onBuffering(false)
                 onPlayingState(false)
-                onError()
+                // Passa il codice HTTP reale: l'activity costruisce la diagnosi da QUESTO valore,
+                // senza rifare la richiesta HTTP (che brucerebbe un altro play_token).
+                onError(httpCode, httpBody.ifBlank { error.errorCodeName })
             }
         }
 
@@ -336,6 +345,9 @@ class ExoPlayerManager(private val context: Context) {
     fun retry(streamUrl: String) {
         val player = exoPlayer ?: return
         player.stop()
+        // FIX: pulisce i metadati della traccia precedente, altrimenti il PlayerView può
+        // mostrare superficie nera/artefatti tra lo stop e il nuovo READY.
+        player.clearMediaItems()
         val mediaItem = MediaItem.fromUri(Uri.parse(streamUrl))
         player.setMediaItem(mediaItem)
         player.prepare()
