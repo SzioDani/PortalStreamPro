@@ -39,52 +39,60 @@ fun DraggableMiniPlayerContainer(
     onTogglePlayPause: () -> Unit,
     videoContent: @Composable () -> Unit
 ) {
-    if (!isMinimized) {
-        // Schermo Intero Standard
-        Box(modifier = Modifier.fillMaxSize()) {
-            videoContent()
-        }
-    } else {
-        // Usiamo BoxWithConstraints per conoscere i limiti esatti dello schermo
-        BoxWithConstraints(
+    // FIX "MINI PLAYER RICOMINCIA DA CAPO" (v5.1→v6): prima c'erano DUE rami
+    // (schermo intero vs mini) con strutture compositive DIVERSE: al cambio di
+    // isMinimized l'AndroidView/la VLC view veniva RICREATA (factory di nuovo)
+    // e il DisposableEffect in PlayerActivity si riavviava: stop + attach su
+    // una view NUOVA -> il video ripartiva da zero. Ora esiste UN SOLO ramo:
+    // videoContent resta nello stesso slot della composizione (la view NON si
+    // ricrea), cambiano solo i modifier di dimensione/posizione e i figli
+    // extra della modalità mini (controlli sovrapposti).
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black) // sfondo nero pulito intorno al miniplayer
+    ) {
+        val maxWidthPx = constraints.maxWidth.toFloat()
+        val maxHeightPx = constraints.maxHeight.toFloat()
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val playerWidthPx = 240f * density
+        val playerHeightPx = 135f * density
+
+        var offsetX by remember { mutableFloatStateOf(30f) }
+        var offsetY by remember { mutableFloatStateOf(100f) }
+
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black) // Sfondo nero pulito per il miniplayer in-app
-        ) {
-            val maxWidthPx = constraints.maxWidth.toFloat()
-            val maxHeightPx = constraints.maxHeight.toFloat()
-
-            // Dimensioni fisse del miniplayer in pixel (240dp x 135dp convertiti approssimativamente)
-            val playerWidthPx = 240f * androidx.compose.ui.platform.LocalDensity.current.density
-            val playerHeightPx = 135f * androidx.compose.ui.platform.LocalDensity.current.density
-
-            var offsetX by remember { mutableFloatStateOf(30f) }
-            var offsetY by remember { mutableFloatStateOf(100f) }
-
-            Box(
-                modifier = Modifier
-                    .offset { 
-                        // Blocchiamo il movimento affinché non esca mai dallo schermo (niente tagli o barriere)
+                .offset {
+                    if (!isMinimized) {
+                        IntOffset.Zero
+                    } else {
+                        // Blocchiamo il movimento affinché non esca mai dallo schermo
                         val clampedX = offsetX.coerceIn(0f, maxWidthPx - playerWidthPx)
                         val clampedY = offsetY.coerceIn(0f, maxHeightPx - playerHeightPx)
                         IntOffset(clampedX.roundToInt(), clampedY.roundToInt())
                     }
-                    .width(240.dp)
-                    .height(135.dp)
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            offsetX += dragAmount.x
-                            offsetY += dragAmount.y
+                }
+                .then(if (isMinimized) Modifier.size(240.dp, 135.dp) else Modifier.fillMaxSize())
+                .then(if (isMinimized) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier)
+                .background(Color.Black)
+                .then(
+                    if (isMinimized) {
+                        Modifier.pointerInput(Unit) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                offsetX += dragAmount.x
+                                offsetY += dragAmount.y
+                            }
                         }
-                    }
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black)
-            ) {
-                // Contenuto Video
-                videoContent()
+                    } else Modifier
+                )
+        ) {
+            // Contenuto Video: STESSO slot compositivo in entrambe le modalità
+            videoContent()
 
-                // Barra dei controlli sovrapposta in alto al Miniplayer
+            // Barra dei controlli sovrapposta in alto, solo in modalità mini
+            if (isMinimized) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
