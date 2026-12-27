@@ -10,6 +10,7 @@ import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaStatus
+import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastState
 import com.google.android.gms.cast.framework.CastStateListener
@@ -106,23 +107,34 @@ object CastManager {
     /**
      * Elenco dei dispositivi Cast rilevati sulla rete (per il selettore in Compose).
      * Usa il MediaRouter di sistema: API sincrona, nessun listener da gestire.
-     * Restituisce coppie (routeId, nome amichevole del dispositivo).
+     *
+     * FIX DUPLICATI (v5.1→v6): prima si filtrava per NOME ("cast" nel nome o
+     * descrizione): il MediaRouter espone più route per lo stesso Chromecast
+     * (route del framework + route "Cast" secondarie della TV) e la Smart TV
+     * col Chromecast integrato appariva 2-3 volte. Ora si accetta SOLO chi
+     * supporta la CATEGORIA DI CONTROLLO Cast (la stessa del OptionsProvider):
+     * è il criterio con cui il framework dichiara un vero receiver Cast.
+     * La dedupe per nome amichevole rimuove gli eventuali doppioni residui.
      */
     fun availableRoutes(): List<Pair<String, String>> {
         val context = appContext ?: return emptyList()
         return try {
             val router = MediaRouter.getInstance(context)
+            val castCategory = CastMediaControlIntent.categoryForCast(
+                CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
+            )
+            val seen = mutableMapOf<String, String>() // nome amichevole -> routeId
             router.routes
                 .asSequence()
                 .filter { it.isEnabled && !it.isDefault }
-                .filter { r ->
-                    // Un route Cast è riconoscibile da: category con CONTROL_CATEGORY Cast
-                    // oppure descrizione/nome che cita "cast"/"chromecast".
-                    val desc = r.description?.toString()?.lowercase(Locale.ROOT).orEmpty()
-                    val name = r.name?.toString()?.lowercase(Locale.ROOT).orEmpty()
-                    desc.contains("cast") || name.contains("cast") || desc.contains("chromecast")
-                }
+                .filter { it.supportsControlCategory(castCategory) }
                 .map { it.id to (it.name?.toString() ?: "Dispositivo Cast") }
+                // dedupe per nome: due route diverse con lo stesso nome amichevole
+                // sono lo stesso receiver visto due volte (framework + MediaRouter)
+                .filter { (id, name) ->
+                    val key = name.trim().lowercase(Locale.ROOT)
+                    seen.putIfAbsent(key, id) == null || seen[key] == id
+                }
                 .toList()
         } catch (e: Exception) {
             Log.w(TAG, "availableRoutes: ${e.message}")
@@ -134,6 +146,12 @@ object CastManager {
      * Seleziona il dispositivo e avvia la trasmissione del contenuto. La connessione al
      * receiver è ASINCRONA: il contenuto viene caricato quando la sessione è CONNECTED
      * (vedi il CastStateListener in initialize: esegue pendingLoad al CONNECTED).
+     *
+     * FIX "LO STREAM NON PARTE MAI" (v5.1→v6): se l'utente sceglie un route mentre
+     * la sessione era GIÀ connessa su quel device, lo stato Cast non attraversa
+     * nessun cambiamento e pendingLoad restava in attesa PER SEMPRE: l'app diceva
+     * "collegato" ma il video non partiva mai. Ora, se la sessione è già attiva sul
+     * device scelto, il load parte immediatamente.
      */
     fun selectDeviceAndLoad(context: Context, routeId: String, url: String, title: String, posterUrl: String?) {
         pendingLoad = { loadCurrentContent(url, title, posterUrl) }
@@ -141,6 +159,20 @@ object CastManager {
             val router = MediaRouter.getInstance(context)
             val route = router.routes.firstOrNull { it.id == routeId } ?: run {
                 Log.w(TAG, "Route $routeId non trovata")
+                pendingLoad = null
+                return
+            }
+            // Sessione GIÀ connessa su questo stesso device -> il listener sullo
+            // stato NON scatterà (nessun cambio di stato): load immediato invece
+            // di aspettare un evento che non arriverà mai.
+            val session = try {
+                castContext?.sessionManager?.currentCastSession
+            } catch (_: Exception) { null }
+            val alreadyThisDevice = session != null &&
+                session.castDevice?.friendlyName == route.name?.toString()
+            if (alreadyThisDevice) {
+                Log.d(TAG, "Sessione già attiva su ${route.name}: load immediato")
+                pendingLoad?.invoke()
                 pendingLoad = null
                 return
             }
@@ -257,7 +289,11 @@ object CastManager {
             metadata.addImage(WebImage(android.net.Uri.parse(posterUrl)))
         }
 
-        val mediaInfo = MediaInfo.Builder(url)
+        // FIX CRITICO (v5.1→v6): qui si passava l'URL ORIGINALE ("url") invece di
+        // effectiveUrl: per i file locali il receiver riceveva un content:// che
+        // NON può aprire, e restava in buffering eterno. Il MediaInfo deve
+        // puntare all'URL effettivo (server locale http:// per i file locali).
+        val mediaInfo = MediaInfo.Builder(effectiveUrl)
             .setStreamType(if (isLive) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
             .setContentType(contentType)
             .setMetadata(metadata)
@@ -269,7 +305,7 @@ object CastManager {
             .build()
 
         client.load(request)
-        Log.d(TAG, "Load inviato al receiver: $url")
+        Log.d(TAG, "Load inviato al receiver: $effectiveUrl (mime=$contentType)")
     }
 
     /**
