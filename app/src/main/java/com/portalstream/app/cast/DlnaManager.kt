@@ -127,7 +127,14 @@ object DlnaManager {
         return try {
             val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE)
                 as? WifiManager ?: return null
-            WifiManager.MulticastLock("portalstream_ssdp").apply { acquire() }
+            // MulticastLock Ã¨ una INNER CLASS di WifiManager: NON si costruisce
+            // direttamente ("Constructor of inner class MulticastLock can be
+            // called only with receiver of containing class") ma tramite il
+            // factory del sistema, che la registra sul servizio WiFi.
+            wifi.createMulticastLock("portalstream_ssdp").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
         } catch (e: Exception) {
             Log.w(TAG, "MulticastLock non disponibile: ${e.message}")
             null
