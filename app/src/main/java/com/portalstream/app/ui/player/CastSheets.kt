@@ -7,29 +7,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay30
-import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.portalstream.app.cast.CastManager
 import com.portalstream.app.cast.DlnaManager
 import kotlinx.coroutines.delay
@@ -196,220 +187,8 @@ private fun DeviceRow(
 }
 
 /**
- * ðŸ“º TELECOMANDO DI TRASMISSIONE UNIFICATO (Google Cast o DLNA): mostrato sul
- * telefono mentre il receiver riproduce. Locandina + titolo + play/pausa +
- * seek Â±30s + disconnetti. I comandi vengono instradati al manager attivo:
- * CastManager per il Chromecast, DlnaManager per i renderer UPnP.
+ * ðŸ“º TRASMISSIONE ATTIVA (v6): il vecchio telecomando gigante (CastPlayingOverlay)
+ * Ã¨ STATO RIMOSSO su richiesta: durante la trasmissione la UI resta QUELLA NORMALE
+ * del player (riga [-30s | Pausa/Play | Stop | +30s] + barra seek), con i comandi
+ * instradati al receiver da PlayerActivity (vedi "castSessionActive").
  */
-@Composable
-fun CastPlayingOverlay(
-    title: String,
-    posterUrl: String?,
-    onDisconnect: () -> Unit
-) {
-    val isDlna = DlnaManager.isDlnaCasting
-
-    // Polling dello stato remoto ogni secondo (posizione/play-pausa/durata):
-    // cosÃ¬ il telecomando funziona per entrambe le tecnologie.
-    LaunchedEffect(isDlna) {
-        if (!isDlna) {
-            while (true) {
-                CastManager.pollRemoteState()
-                delay(1000)
-            }
-        }
-        // DLNA: DlnaManager ha giÃ  il suo poller interno (avviato in connectAndPlay)
-    }
-
-    val remotePlaying = if (isDlna) DlnaManager.isRemotePlaying else CastManager.isRemotePlaying
-    val remoteBuffering = if (isDlna) false else CastManager.isRemoteBuffering
-    val remotePos = if (isDlna) DlnaManager.remotePositionMs else CastManager.remotePositionMs
-    val remoteDur = if (isDlna) DlnaManager.remoteDurationMs else CastManager.remoteDurationMs
-    val connectionLine = if (isDlna) {
-        "DLNA â€¢ ${DlnaManager.currentDeviceName}"
-    } else {
-        CastManager.connectionText.ifBlank { "Trasmissione attiva" }
-    }
-
-    Surface(
-        color = Color.Black.copy(alpha = 0.93f),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-        ) {
-            // Locandina (se disponibile): il dettaglio che BubbleUPnP non mostra.
-            if (!posterUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = posterUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(width = 200.dp, height = 300.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, Color(0xFF00E5FF).copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                )
-                Spacer(modifier = Modifier.height(18.dp))
-            }
-
-            Icon(
-                imageVector = Icons.Default.CastConnected,
-                contentDescription = null,
-                tint = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
-                modifier = Modifier.size(34.dp)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = connectionLine,
-                color = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
-                style = MaterialTheme.typography.labelLarge
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = title,
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (remoteBuffering) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Buffering...", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // Controlli: -30s / play-pausa / +30s (instradati al manager attivo)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = {
-                        if (isDlna) DlnaManager.seekBy(-30000L) else CastManager.seekBy(-30000L)
-                    },
-                    modifier = Modifier
-                        .size(52.dp)
-                        .background(Color.White.copy(alpha = 0.12f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Replay30,
-                        contentDescription = "Indietro 30 secondi",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        if (isDlna) {
-                            if (DlnaManager.isRemotePlaying) DlnaManager.pause() else DlnaManager.play()
-                        } else {
-                            if (CastManager.isRemotePlaying) CastManager.pause() else CastManager.play()
-                        }
-                    },
-                    modifier = Modifier
-                        .size(64.dp)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(
-                                    (if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF)).copy(alpha = 0.25f),
-                                    Color.Transparent
-                                )
-                            ),
-                            shape = CircleShape
-                        )
-                        .border(1.5.dp, if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = if (remotePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (remotePlaying) "Pausa" else "Play",
-                        tint = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        if (isDlna) DlnaManager.seekBy(30000L) else CastManager.seekBy(30000L)
-                    },
-                    modifier = Modifier
-                        .size(52.dp)
-                        .background(Color.White.copy(alpha = 0.12f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Forward30,
-                        contentDescription = "Avanti 30 secondi",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-
-            // Barra di avanzamento (solo VOD con durata nota)
-            if (remoteDur > 0) {
-                Spacer(modifier = Modifier.height(20.dp))
-                val progress = (remotePos.toFloat() / remoteDur).coerceIn(0f, 1f)
-                @Suppress("DEPRECATION") // material3 1.1.2: overload classico (il lambda arriva nel 1.2)
-                LinearProgressIndicator(
-                    progress = progress,
-                    color = if (isDlna) Color(0xFFFF6D00) else Color(0xFF00E5FF),
-                    trackColor = Color.White.copy(alpha = 0.15f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = formatMs(remotePos),
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = formatMs(remoteDur),
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-
-            // Disconnetti
-            Button(
-                onClick = onDisconnect,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF161922),
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Interrompi trasmissione")
-            }
-        }
-    }
-}
-
-private fun formatMs(ms: Long): String {
-    val totalSec = ms / 1000
-    val h = totalSec / 3600
-    val m = (totalSec % 3600) / 60
-    val s = totalSec % 60
-    return if (h > 0) String.format(java.util.Locale.ITALY, "%d:%02d:%02d", h, m, s)
-    else String.format(java.util.Locale.ITALY, "%02d:%02d", m, s)
-}
