@@ -75,7 +75,7 @@ object MediaProbe {
             return MediaProbeInfo(videoMime, width, height, audioMime, profile)
         } catch (e: Exception) {
             Log.w("MediaProbe", "probe($url): ${e.message}")
-            null
+            return null
         } finally {
             try { extractor.release() } catch (_: Exception) {}
             try { pfd?.close() } catch (_: Exception) {}
