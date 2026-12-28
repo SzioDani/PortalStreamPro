@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,16 +44,22 @@ fun CastDevicePickerSheet(
     var castRoutes by remember { mutableStateOf(CastManager.availableRoutes()) }
     var dlnaRenderers by remember { mutableStateOf(DlnaManager.renderers) }
     var dlnaScanning by remember { mutableStateOf(false) }
+    // v7: round del discovery DLNA â€” parte subito all'apertura e si ripete a
+    // ogni pressione del pulsante di ricerca (utile con le TV webOS che a
+    // volte rispondono al SECONDO giro di M-SEARCH).
+    var dlnaScanRound by remember { mutableIntStateOf(0) }
 
-    // Refresh periodico dei dispositivi Cast + discovery DLNA (una tantum per
-    // apertura: SSDP Ã¨ pesante; i device Cast si rinfrescano ogni 3s).
-    LaunchedEffect(Unit) {
+    // Discovery DLNA: subito all'apertura e a ogni "Riprova ricerca".
+    // I device Cast si rinfrescano invece ogni 3s (il framework li trova da solo).
+    LaunchedEffect(dlnaScanRound) {
         dlnaScanning = true
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             DlnaManager.discoverSafe()
         }
         dlnaScanning = false
         dlnaRenderers = DlnaManager.renderers
+    }
+    LaunchedEffect(Unit) {
         while (true) {
             castRoutes = CastManager.availableRoutes()
             dlnaRenderers = DlnaManager.renderers
@@ -84,6 +91,17 @@ fun CastDevicePickerSheet(
                     color = Color.White,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                // v7: ripete la ricerca SSDP dei renderer DLNA (un giro completo
+                // di M-SEARCH a raffica + NOTIFY dura ~5 secondi)
+                IconButton(onClick = { dlnaScanRound++ }) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Ripeti ricerca dispositivi",
+                        tint = Color(0xFF00E5FF),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -101,8 +119,8 @@ fun CastDevicePickerSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (dlnaScanning) "Ricerca dispositivi in corso...\n(SSDP + Cast, qualche secondo)"
-                        else "Nessun dispositivo trovato.\nVerifica che TV/Chromecast e telefono siano sulla stessa rete WiFi.",
+                        text = if (dlnaScanning) "Ricerca dispositivi in corso...\n(SSDP a raffica + NOTIFY, ~5 secondi)"
+                        else "Nessun dispositivo trovato.\nVerifica che TV/Chromecast e telefono siano sulla stessa rete WiFi,\npoi riprova con la freccia in alto.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center
