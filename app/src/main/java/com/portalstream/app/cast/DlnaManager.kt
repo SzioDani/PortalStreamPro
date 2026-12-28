@@ -433,7 +433,7 @@ object DlnaManager {
         true
     }
 
-    private fun fetchSinkProtocolInfo(renderer: DlnaRenderer): List<String> {
+    private suspend fun fetchSinkProtocolInfo(renderer: DlnaRenderer): List<String> {
         sinkInfoCache[renderer.id]?.let { return it }
         val cm = renderer.cmControlUrl ?: return emptyList()
         val body = soapCallRaw(cm, "GetProtocolInfo", CONNECTION_MANAGER_TYPE) { "<InstanceID>0</InstanceID>" }
@@ -488,7 +488,7 @@ object DlnaManager {
         return "http-get:*:$mime:$base"
     }
 
-    private fun isRendererPlaying(renderer: DlnaRenderer): Boolean {
+    private suspend fun isRendererPlaying(renderer: DlnaRenderer): Boolean {
         val body = soapCallRaw(renderer.controlUrl, "GetTransportInfo") { "<InstanceID>0</InstanceID>" }
         val state = body?.let { findFirstTextByLocalName(it, "CurrentTransportState") }
         Log.d(TAG, "GetTransportInfo ${renderer.name}: $state")
