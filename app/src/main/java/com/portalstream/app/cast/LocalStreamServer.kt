@@ -103,6 +103,11 @@ object LocalStreamServer {
     val servedMimeType: String
         get() = servedMime
 
+    /** Sorgente originale (content://, file:// o percorso) del file servito:
+     *  serve a DlnaManager per la sonda codec (MediaProbe). */
+    val servedSourceUri: String?
+        get() = servedUri?.toString()
+
     /** Dimensione in byte del file correntemente servito (-1 se sconosciuta).
      *  Serve al DIDL-Lite (attributo size) e alla diagnostica. */
     val servedFileSize: Long
