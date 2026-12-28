@@ -2,6 +2,7 @@ package com.portalstream.app.cast
 
 import android.content.Context
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -189,6 +190,36 @@ object CastManager {
         }
     }
 
+    /**
+     * FIX v7 "IL BOTTONE CAST NON DIVENTA PIENO" (test sul Chromecast salotto):
+     * dopo un primo load rifiutato dal receiver può capitare che l'evento di
+     * stato del framework arrivi prima che la UI lo legga o si perda del tutto:
+     * la sessione È attiva (il receiver suona) ma [isCasting] resta false —
+     * niente bottone pieno, il video locale non va in pausa, la barra resta a 0.
+     * Questo sync difensivo rilegge la sessione VERA dal SessionManager ogni
+     * secondo (lo chiama la UI) e riallinea lo stato osservabile in ogni caso.
+     */
+    fun refreshConnectionState() {
+        val session = try {
+            castContext?.sessionManager?.currentCastSession
+        } catch (_: Exception) { null } ?: return
+        val connected = try { session.isConnected } catch (_: Exception) { false }
+        when {
+            connected && !isCasting -> {
+                isCasting = true
+                connectionText = "Connesso a ${deviceName()}"
+                // se c'era un load in attesa del CONNECTED, eseguilo ora
+                pendingLoad?.let { it() }
+                pendingLoad = null
+            }
+            !connected && isCasting -> {
+                isCasting = false
+                isRemotePlaying = false
+                isRemoteBuffering = false
+            }
+        }
+    }
+
     private fun deviceName(): String {
         return try {
             castContext?.sessionManager?.currentCastSession?.castDevice?.friendlyName
@@ -330,7 +361,32 @@ object CastManager {
             .setAutoplay(true)
             .build()
 
-        client.load(request)
+        // FIX v7 "PRIMA VOLTA NON PARTE, LOGO DEL CAST FERMO": ora il risultato
+        // del load viene controllato: se il receiver rifiuta il contenuto
+        // (contenitore/codec non supportato, come MKV su Chromecast classico)
+        // l'app lo DICE subito, invece di lasciare il logo del cast a girare
+        // a vuoto senza nessun feedback.
+        try {
+            client.load(request).setResultCallback { result ->
+                try {
+                    val okResult = result?.status?.isSuccess == true
+                    if (!okResult) {
+                        appContext?.let {
+                            Toast.makeText(
+                                it,
+                                "Il receiver non riesce a riprodurre questo contenuto: " +
+                                    "formato non supportato (prova il DLNA della Smart TV)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        Log.w(TAG, "Load rifiutato dal receiver (status=${result?.status})")
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "setResultCallback non disponibile: ${e.message}")
+        }
         Log.d(TAG, "Load inviato al receiver: $effectiveUrl (mime=$contentType)")
     }
 
