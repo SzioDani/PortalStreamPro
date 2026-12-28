@@ -26,7 +26,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 object LocalStreamServer {
 
     private const val TAG = "LocalStreamServer"
-    private const val SERVER_ID = "pslocal"
+    /** Identificativo del path servito (pubblico: DlnaManager lo riconosce). */
+    const val SERVER_ID = "pslocal"
+
+    // Flag DLNA per il header contentFeatures.dlna.org (valori identici a
+    // UniversalMediaServer): OP=01 = range/seek supportato, CI=0 = contenuto
+    // non convertito, FLAGS 017000... = DLNAv1.5 + stalling + streaming.
+    // Le TV LG NetCast SCARTANO il flusso senza questo header.
+    private const val DLNA_CONTENT_FEATURES =
+        "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
     private var serverSocket: ServerSocket? = null
     private val running = AtomicBoolean(false)
@@ -75,18 +83,30 @@ object LocalStreamServer {
         )
         val port = serverSocket?.localPort
             ?: throw LocalStreamException("Server locale non avviato")
-        // FIX DLNA (v6): il nome file va URL-ENCODATO: uno spazio o un carattere
-        // speciale nel nome ("Il Film 4K.mkv") rendeva l'URI invalido per i
-        // renderer DLNA, che rifiutavano il SetAVTransportURI. URLEncoder usa
-        // '+' per gli spazi (formato query): nelle PATH lo spazio è %20.
-        val encodedName = java.net.URLEncoder.encode(fileNameOf(fileUri), "UTF-8")
+        // FIX DLNA v7: l'URL deve terminare con l'ESTENSIONE REALE del file:
+        // NetCast ignora il MIME dichiarato se l'URL non finisce con
+        // ".mkv/.mp4/.ts/..." (un /stream/1234 astratto viene rifiutato).
+        // FIX v7 anche il DOPPIO URL-ENCODE: fileNameOf restituisce il nome
+        // GREZZO (con il DISPLAY_NAME vero del content://) e SOLO qui viene
+        // codificato UNA volta (%20 per gli spazi, formato path).
+        val rawName = fileNameOf(fileUri, mime)
+        val encodedName = java.net.URLEncoder.encode(rawName, "UTF-8")
             .replace("+", "%20")
+            // l'estensione (es. ".mkv") deve restare leggibile: riporta il
+            // punto in chiaro (URLEncoder non lo codifica, ma la sequence %2E
+            // di vecchie versioni va comunque normalizzata)
+            .replace("%2E", ".")
         return "http://$ip:$port/$SERVER_ID/$encodedName"
     }
 
     /** MIME del file correntemente servito (per la UI e il receiver). */
     val servedMimeType: String
         get() = servedMime
+
+    /** Dimensione in byte del file correntemente servito (-1 se sconosciuta).
+     *  Serve al DIDL-Lite (attributo size) e alla diagnostica. */
+    val servedFileSize: Long
+        get() = servedSize
 
     /** MIME per estensione: usato dall'activity quando avvia una trasmissione. */
     fun guessMimeFor(url: String): String {
@@ -262,6 +282,11 @@ object LocalStreamServer {
                 append("Content-Range: bytes ").append(start).append('-').append(end)
                     .append('/').append(size).append("\r\n")
             }
+            // --- HEADER DLNA (FIX NetCast v7, come UniversalMediaServer) ---
+            // NetCast/webOS ispezionano il server CON HEAD/GET+Range PRIMA di
+            // accettare il flusso: senza questi due header scartano lo stream.
+            append("contentFeatures.dlna.org: ").append(DLNA_CONTENT_FEATURES).append("\r\n")
+            append("transferMode.dlna.org: Streaming\r\n")
             append("Connection: close\r\n")
             append("Cache-Control: no-store\r\n")
             append("\r\n")
@@ -318,12 +343,49 @@ object LocalStreamServer {
         }
     }
 
-    private fun fileNameOf(uri: Uri): String {
-        val name = uri.lastPathSegment?.substringAfterLast('/')
-            ?: "video.mp4"
-        return java.net.URLEncoder.encode(name, "UTF-8")
-            .replace("+", "%20")
-            .replace("%2E", ".")
+    private fun fileNameOf(uri: Uri, mime: String): String {
+        // 1) nome VERO per i content:// (file manager / MediaStore / SAF):
+        //    l'ultimo segmento del path è spesso un ID numerico inutile
+        //    (es. "content://.../video/26") — si interroga il provider.
+        var name: String? = null
+        val ctx = resolverContext
+        if (uri.scheme == "content" && ctx != null) {
+            try {
+                ctx.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && !cursor.isNull(idx)) name = cursor.getString(idx)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        // 2) fallback: file:// o ultima parte del percorso
+        if (name.isNullOrBlank()) {
+            name = uri.lastPathSegment?.substringAfterLast('/')
+        }
+        var result = name?.takeIf { it.isNotBlank() } ?: "video"
+        // 3) assicura l'ESTENSIONE VIDEO: NetCast la richiede nell'URL. Se il
+        //    nome non ce l'ha ("video"), la deduce dal MIME servito.
+        val lower = result.lowercase()
+        val hasVideoExt = listOf(
+            ".mkv", ".mp4", ".m4v", ".ts", ".m2ts", ".mts", ".avi", ".webm",
+            ".mov", ".wmv", ".flv", ".3gp"
+        ).any { lower.endsWith(it) }
+        if (!hasVideoExt) {
+            result += when {
+                mime.contains("matroska") -> ".mkv"
+                mime == "video/mp2t" || mime == "video/mpeg" -> ".ts"
+                mime == "video/x-msvideo" -> ".avi"
+                mime == "video/webm" -> ".webm"
+                mime == "video/quicktime" -> ".mov"
+                mime == "video/x-ms-wmv" -> ".wmv"
+                mime == "video/x-flv" -> ".flv"
+                mime == "video/3gpp" -> ".3gp"
+                else -> ".mp4"
+            }
+        }
+        return result
     }
 
     /** IP locale del telefono sulla rete WiFi (null se non connesso). */
