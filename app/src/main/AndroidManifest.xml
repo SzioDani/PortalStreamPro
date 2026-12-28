@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- v7: permette all'app di aprire la richiesta di sistema "Consenti attività
+         in background" (esenzione dalle ottimizzazioni batteria) quando si avvia
+         una trasmissione Cast/DLNA, così Android non la interrompe a schermo spento. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-feature android:name="android.software.picture_in_picture" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
