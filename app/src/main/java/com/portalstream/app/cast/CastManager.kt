@@ -155,11 +155,15 @@ object CastManager {
      */
     fun selectDeviceAndLoad(context: Context, routeId: String, url: String, title: String, posterUrl: String?) {
         pendingLoad = { loadCurrentContent(url, title, posterUrl) }
+        // La trasmissione può durare a schermo spento: tiene sveglia radio Wi-Fi
+        // e CPU finché dura la sessione (rilasciato in endSession/release).
+        StreamKeepAlive.acquire(context)
         try {
             val router = MediaRouter.getInstance(context)
             val route = router.routes.firstOrNull { it.id == routeId } ?: run {
                 Log.w(TAG, "Route $routeId non trovata")
                 pendingLoad = null
+                StreamKeepAlive.release()
                 return
             }
             // Sessione GIÀ connessa su questo stesso device -> il listener sullo
@@ -181,6 +185,7 @@ object CastManager {
         } catch (e: Exception) {
             Log.e(TAG, "selectDeviceAndLoad: ${e.message}")
             pendingLoad = null
+            StreamKeepAlive.release()
         }
     }
 
@@ -233,6 +238,27 @@ object CastManager {
             lower.endsWith(".mov") ||
             url.contains("/movie/", ignoreCase = true) || url.contains("/series/", ignoreCase = true) ||
             url.contains("hls", ignoreCase = true)
+    }
+
+    /**
+     * Contenuti che il Chromecast potrebbe mostrare SOLO AUDIO (o niente):
+     * i live IPTV sono spesso MPEG-2/HEVC dentro HLS o raw TS — il receiver
+     * decodifica l'AAC ma non il video — e i contenitori MKV/AVI non sono
+     * supportati dal ricevitore di default. Serve per mostrare all'utente un
+     * AVVISO onesto (con consiglio DLNA) PRIMA di collegarsi.
+     */
+    fun isRiskyForChromecast(url: String): Boolean {
+        val lower = url.substringBefore("?").lowercase(Locale.ROOT)
+        val isLocalFile = url.startsWith("file:") || url.startsWith("content:") ||
+            (url.startsWith("/") && !url.contains("torrent_stream"))
+        return when {
+            isLocalFile -> lower.endsWith(".mkv") || lower.endsWith(".avi") ||
+                lower.endsWith(".wmv") || lower.endsWith(".flv") || lower.endsWith(".ts")
+            else -> url.contains("/live/", ignoreCase = true) ||
+                lower.endsWith(".m3u8") ||
+                url.contains("extension=ts", ignoreCase = true) ||
+                url.contains("live.php", ignoreCase = true)
+        }
     }
 
     /**
@@ -364,10 +390,12 @@ object CastManager {
         remotePositionMs = 0L
         remoteDurationMs = 0L
         connectionText = "Trasmissione interrotta"
+        StreamKeepAlive.release()
     }
 
     fun release() {
         stateListener?.let { castContext?.removeCastStateListener(it) }
         stateListener = null
+        StreamKeepAlive.release()
     }
 }
