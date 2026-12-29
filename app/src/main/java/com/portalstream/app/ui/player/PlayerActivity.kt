@@ -505,12 +505,6 @@ class PlayerActivity : ComponentActivity() {
                 }
             } else null
             CastManager.prepareDirectCast()
-            if (isLocalFile) {
-                try {
-                    resolveCastableUrl(sourceUrl, DlnaManager.dlnaMimeFor(sourceUrl))
-                } catch (_: Exception) {
-                }
-            }
             val videoMime = probe?.videoMime
             val hasSubs = !probe?.subtitleTracks.isNullOrEmpty()
             val unsafeVideo = videoMime != null && !MediaProbe.isCastSafeCodec(videoMime)
