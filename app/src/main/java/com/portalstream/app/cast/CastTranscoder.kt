@@ -285,10 +285,11 @@ object CastTranscoder {
         outPort = port
         outPath = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
         isTranscoding = true
-        val url = "http://$ip:$port/$outPath"
-        streamUrl = url
-        Log.i(TAG, "${mode.name} avviato → $url (codec=${probe?.videoMime ?: "?"}, track=$audioIdx)")
-        return url
+        val internalUrl = "http://$ip:$port/$outPath"
+        val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
+        streamUrl = publicUrl
+        Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (da $internalUrl, track=$audioIdx)")
+        return publicUrl
     }
 
     private fun waitForPortReady(ip: String, port: Int, timeoutMs: Long) {
