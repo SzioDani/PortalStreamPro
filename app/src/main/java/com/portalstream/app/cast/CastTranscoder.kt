@@ -200,14 +200,17 @@ object CastTranscoder {
         val options = ArrayList<String>().apply {
             add("--no-spu")
             add("--no-osd")
+            add("--no-sout-all")
+            add("--audio-language=ita,it,italiano")
             if (mode == TranscodeMode.TRANSCODE) {
                 add("--sout-x264-preset=ultrafast")
                 add("--sout-x264-tune=zerolatency")
-                add("--sout-x264-keyint=30")
-                add("--sout-x264-min-keyint=15")
-                add("--sout-x264-profile=baseline")
-                add("--sout-x264-vbv-maxrate=1800")
-                add("--sout-x264-vbv-bufsize=1800")
+                add("--sout-x264-keyint=48")
+                add("--sout-x264-min-keyint=24")
+                add("--sout-x264-profile=main")
+                add("--sout-x264-vbv-maxrate=2200")
+                add("--sout-x264-vbv-bufsize=2200")
+                add("--sout-transcode-threads=4")
             }
         }
         libVLC = try {
@@ -245,15 +248,17 @@ object CastTranscoder {
         val audioIdx = probe?.preferredAudioOrder ?: 0
 
         media?.apply {
-            setHWDecoderEnabled(false, false)
+            setHWDecoderEnabled(true, false)
             if (isLocal) {
-                addOption(":file-caching=1500")
+                addOption(":file-caching=2000")
                 addOption(":demux=avformat")
                 addOption(":avi-index=2")
             } else {
                 addOption(":network-caching=3000")
             }
             addOption(":no-spu")
+            addOption(":no-sout-all")
+            addOption(":audio-language=ita,it,italiano")
             addOption(":audio-track=$audioIdx")
             if (startSeconds > 0) addOption(":start-time=$startSeconds")
             addOption(soutChain(mode, ip, port, probe))
@@ -271,7 +276,6 @@ object CastTranscoder {
         player?.media = media
         player?.play()
 
-        // Attende fino a 2.5 secondi che libVLC apra effettivamente la porta HTTP
         waitForPortReady(ip, port, 2500L)
 
         activeMode = mode
@@ -321,18 +325,18 @@ object CastTranscoder {
         val sb = StringBuilder(":sout=#transcode{")
         when (mode) {
             TranscodeMode.TRANSCODE -> {
-                sb.append("vcodec=h264,vb=1400")
+                sb.append("vcodec=h264,vb=1800")
                 if (activeScaleNeeded && probe != null) {
                     val scaled = (probe.height * 960.0 / probe.width).toInt().coerceAtLeast(2)
                     val even = if (scaled % 2 == 0) scaled else scaled + 1
                     sb.append(",width=960,height=").append(even)
                 }
-                sb.append(",fps=25")
-                sb.append(",acodec=mp4a,ab=160,channels=2,samplerate=48000")
+                sb.append(",fps=24")
+                sb.append(",acodec=mp4a,ab=192,channels=2,samplerate=48000,afilter=normvol")
             }
             TranscodeMode.REMUX -> {
                 sb.append("vcodec=copy,acodec=")
-                    .append(if (activeAudioToAac) "mp4a,ab=192,channels=2,samplerate=48000" else "copy")
+                    .append(if (activeAudioToAac) "mp4a,ab=192,channels=2,samplerate=48000,afilter=normvol" else "copy")
             }
         }
         val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
