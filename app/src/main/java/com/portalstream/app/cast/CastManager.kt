@@ -22,7 +22,6 @@ object CastManager {
 
     private const val TAG = "CastManager"
 
-    // Stato osservabile dalla UI Compose
     var frameworkAvailable by mutableStateOf(false)
         private set
     var isCasting by mutableStateOf(false)
@@ -31,7 +30,6 @@ object CastManager {
         private set
     var connectionText by mutableStateOf("")
         private set
-    // Metadati del contenuto attualmente trasmesso (per locandina/seek nell'overlay)
     var currentTitle by mutableStateOf("")
         private set
     var currentPosterUrl by mutableStateOf<String?>(null)
@@ -48,8 +46,6 @@ object CastManager {
     private var castContext: CastContext? = null
     private var stateListener: CastStateListener? = null
     private var appContext: Context? = null
-    // Contenuto in attesa che la sessione Cast diventi CONNECTED: verrà inviato al receiver
-    // appena il framework completa la connessione (il load va fatto DOPO il CONNECTED).
     private var pendingLoad: (() -> Unit)? = null
 
     fun initialize(context: Context) {
@@ -72,7 +68,6 @@ object CastManager {
                         isRemotePlaying = false
                         isRemoteBuffering = false
                     } else {
-                        // La sessione è appena diventata attiva: invia il contenuto al receiver.
                         pendingLoad?.let { it() }
                         pendingLoad = null
                     }
@@ -84,8 +79,6 @@ object CastManager {
             isCasting = (castState == CastState.CONNECTED)
             frameworkAvailable = true
         } catch (e: Exception) {
-            // Dispositivo senza servizi Google (es. ROM senza GMS): il cast semplicemente
-            // non sarà disponibile, l'app funziona perfettamente senza.
             Log.w(TAG, "CastContext non disponibile su questo dispositivo: ${e.message}")
         }
     }
@@ -97,14 +90,12 @@ object CastManager {
             val castCategory = CastMediaControlIntent.categoryForCast(
                 CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
             )
-            val seen = mutableMapOf<String, String>() // nome amichevole -> routeId
+            val seen = mutableMapOf<String, String>()
             router.routes
                 .asSequence()
                 .filter { it.isEnabled && !it.isDefault }
                 .filter { it.supportsControlCategory(castCategory) }
                 .map { it.id to (it.name?.toString() ?: "Dispositivo Cast") }
-                // dedupe per nome: due route diverse con lo stesso nome amichevole
-                // sono lo stesso receiver visto due volte (framework + MediaRouter)
                 .filter { (id, name) ->
                     val key = name.trim().lowercase(Locale.ROOT)
                     seen.putIfAbsent(key, id) == null || seen[key] == id
@@ -118,8 +109,6 @@ object CastManager {
 
     fun selectDeviceAndLoad(context: Context, routeId: String, url: String, title: String, posterUrl: String?) {
         pendingLoad = { loadCurrentContent(url, title, posterUrl) }
-        // La trasmissione può durare a schermo spento: tiene sveglia radio Wi-Fi
-        // e CPU finché dura la sessione (rilasciato in endSession/release).
         StreamKeepAlive.acquire(context)
         try {
             val router = MediaRouter.getInstance(context)
@@ -129,22 +118,17 @@ object CastManager {
                 StreamKeepAlive.release()
                 return
             }
-            // Sessione GIÀ connessa su questo stesso device -> il listener sullo
-            // stato NON scatterà (nessun cambio di stato): load immediato invece
-            // di aspettare un evento che non arriverà mai.
             val session = try {
                 castContext?.sessionManager?.currentCastSession
             } catch (_: Exception) { null }
             val alreadyThisDevice = session != null &&
                 session.castDevice?.friendlyName == route.name?.toString()
             if (alreadyThisDevice) {
-                Log.d(TAG, "Sessione già attiva su ${route.name}: load immediato")
                 pendingLoad?.invoke()
                 pendingLoad = null
                 return
             }
             router.selectRoute(route)
-            // Il listener sullo stato eseguirà pendingLoad quando diventa CONNECTED
         } catch (e: Exception) {
             Log.e(TAG, "selectDeviceAndLoad: ${e.message}")
             pendingLoad = null
@@ -161,7 +145,6 @@ object CastManager {
             connected && !isCasting -> {
                 isCasting = true
                 connectionText = "Connesso a ${deviceName()}"
-                // se c'era un load in attesa del CONNECTED, eseguilo ora
                 pendingLoad?.let { it() }
                 pendingLoad = null
             }
@@ -182,12 +165,10 @@ object CastManager {
         }
     }
 
-    /** Riconosce un file locale (da trasmettere via LocalStreamServer). */
     private fun isLocalContent(url: String): Boolean =
         url.startsWith("file:") || url.startsWith("content:") ||
             (url.startsWith("/") && !url.contains("torrent_stream"))
 
-    /** MIME per estensione del file locale da servire al receiver. */
     private fun guessMimeType(url: String): String {
         val lower = url.substringBefore("?").lowercase(Locale.ROOT)
         return when {
@@ -206,7 +187,6 @@ object CastManager {
 
     fun isCastable(url: String): Boolean {
         val lower = url.substringBefore("?").lowercase(Locale.ROOT)
-        // File locale (file://, content://, percorso): sempre sì, via LocalStreamServer
         if (url.startsWith("file:") || url.startsWith("content:") ||
             (url.startsWith("/") && !url.contains("torrent_stream"))
         ) return true
@@ -226,10 +206,8 @@ object CastManager {
                 val ctx = appContext
                 val probe = if (ctx != null) MediaProbe.probe(ctx, url) else null
                 if (probe?.videoMime != null) {
-                    // decisione dal codec REALE del file
                     !MediaProbe.isCastSafeCodec(probe.videoMime)
                 } else {
-                    // sonda non riuscita: euristica prudente
                     lower.endsWith(".mkv") || lower.endsWith(".avi") ||
                         lower.endsWith(".wmv") || lower.endsWith(".flv") || lower.endsWith(".ts")
                 }
@@ -240,8 +218,6 @@ object CastManager {
                 url.contains("live.php", ignoreCase = true)
         }
     }
-
-    /** Trasmissione con conversione in tempo reale (stile BubbleUPnP) attiva. */
     var isTranscodeCast by mutableStateOf(false)
         private set
 
@@ -255,8 +231,6 @@ object CastManager {
         title: String, posterUrl: String?
     ): Boolean {
         val appCtx = context.applicationContext
-        // Avvia il transcoder SOLO quando la sessione Cast è CONNECTED, così il receiver
-        // si connette immediatamente all'inizio dello stream MPEG-TS (header PAT/PMT/SPS).
         pendingLoad = {
             val url = CastTranscoder.start(appCtx, sourceUrl, TranscodeMode.TRANSCODE)
             if (url != null) {
@@ -305,7 +279,6 @@ object CastManager {
             Log.w(TAG, "Nessuna sessione Cast attiva: impossibile trasmettere")
             return
         }
-        // File locale? Servilo dal telefono (il receiver NON può aprire content://)
         val effectiveUrl: String
         val effectiveMime: String?
         val ctx = appContext
@@ -321,11 +294,9 @@ object CastManager {
             effectiveUrl = url
             effectiveMime = null
         }
-
         currentTitle = title
         currentPosterUrl = posterUrl
         isRemoteBuffering = true
-
         val lower = url.substringBefore("?").lowercase(Locale.ROOT)
         val contentType = when {
             effectiveMime != null -> effectiveMime
@@ -337,39 +308,23 @@ object CastManager {
             lower.endsWith(".ts") || lower.endsWith(".m2ts") -> "video/mp2t"
             else -> "video/mp4"
         }
-        // I live (m3u8/Xtream live) vanno dichiarati LIVE al receiver per seek corretti.
-        // v8: anche i MPEG-TS (raw dei portali o flusso CONVERTITO in tempo reale)
-        // sono da trattare come live: durata sconosciuta, seek non affidabile.
-        val isLive = url.contains("/live/", ignoreCase = true) ||
-            lower.endsWith(".m3u8") || lower.endsWith(".ts")
-
+        val isLive = url.contains("/live/", ignoreCase = true) || lower.endsWith(".m3u8")
         val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE)
         metadata.putString(MediaMetadata.KEY_TITLE, title)
         metadata.putString(MediaMetadata.KEY_SUBTITLE, "PortalStreamPro")
         if (!posterUrl.isNullOrBlank()) {
             metadata.addImage(WebImage(android.net.Uri.parse(posterUrl)))
         }
-
-        // FIX CRITICO (v5.1→v6): qui si passava l'URL ORIGINALE ("url") invece di
-        // effectiveUrl: per i file locali il receiver riceveva un content:// che
-        // NON può aprire, e restava in buffering eterno. Il MediaInfo deve
-        // puntare all'URL effettivo (server locale http:// per i file locali).
         val mediaInfo = MediaInfo.Builder(effectiveUrl)
             .setStreamType(if (isLive) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
             .setContentType(contentType)
             .setMetadata(metadata)
             .build()
-
         val request = MediaLoadRequestData.Builder()
             .setMediaInfo(mediaInfo)
             .setAutoplay(true)
             .build()
 
-        // FIX v7 "PRIMA VOLTA NON PARTE, LOGO DEL CAST FERMO": ora il risultato
-        // del load viene controllato: se il receiver rifiuta il contenuto
-        // (contenitore/codec non supportato, come MKV su Chromecast classico)
-        // l'app lo DICE subito, invece di lasciare il logo del cast a girare
-        // a vuoto senza nessun feedback.
         try {
             client.load(request).setResultCallback { result ->
                 try {
@@ -394,10 +349,6 @@ object CastManager {
         Log.d(TAG, "Load inviato al receiver: $effectiveUrl (mime=$contentType)")
     }
 
-    /**
-     * Aggiorna lo stato di riproduzione remota. Chiamata dalla UI ogni secondo (polling:
-     * più robusto dei listener del framework, che cambiano firma tra le versioni).
-     */
     fun pollRemoteState() {
         val client = try {
             castContext?.sessionManager?.currentCastSession?.remoteMediaClient
@@ -413,9 +364,6 @@ object CastManager {
             isRemotePlaying = (status.playerState == MediaStatus.PLAYER_STATE_PLAYING)
             isRemoteBuffering = (status.playerState == MediaStatus.PLAYER_STATE_BUFFERING)
             remotePositionMs = status.streamPosition
-            // FIX UTENTE (v4→v5): MediaInfo.duration NON esiste nel cast-framework
-            // 21.3.0 ("Unresolved reference: duration"); il campo reale è
-            // streamDuration, già in millisecondi.
             remoteDurationMs = status.mediaInfo?.streamDuration?.coerceAtLeast(0L) ?: 0L
         } catch (e: Exception) {
             Log.w(TAG, "pollRemoteState: ${e.message}")
@@ -434,17 +382,12 @@ object CastManager {
     fun seekTo(positionMs: Long) { remoteClientOrNull()?.seek(positionMs) }
     fun seekBy(deltaMs: Long) { seekTo((remotePositionMs + deltaMs).coerceAtLeast(0)) }
 
-    /**
-     * Chiude la trasmissione (chiamato dal pulsante Disconnetti): termina la sessione
-     * e resetta lo stato osservabile.
-     */
     fun endSession() {
         try {
             castContext?.sessionManager?.endCurrentSession(true)
         } catch (e: Exception) {
             Log.w(TAG, "endSession: ${e.message}")
         }
-        // v8: ferma anche l'eventuale conversione in tempo reale
         CastTranscoder.stop()
         isTranscodeCast = false
         isCasting = false
@@ -455,7 +398,6 @@ object CastManager {
         connectionText = "Trasmissione interrotta"
         StreamKeepAlive.release()
     }
-
     fun release() {
         stateListener?.let { castContext?.removeCastStateListener(it) }
         stateListener = null
