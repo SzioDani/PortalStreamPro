@@ -18,21 +18,6 @@ import com.google.android.gms.cast.framework.CastStateListener
 import com.google.android.gms.common.images.WebImage
 import java.util.Locale
 
-/**
- * Gestione Google Cast (Chromecast / TV con Cast integrato) per PortalStreamPro.
- *
- * ARCHITETTURA (stile "incrocio VLC × BubbleUPnP" richiesto):
- *  - Rileva i dispositivi Cast sulla rete tramite CastContext (il framework gira in un
- *    servizio, NON consuma batteria finché non trasmetti).
- *  - Quando lanci la trasmissione, l'app passa l'URL del canale al ricevitore: è il
- *    CHROMECAST a scaricare lo stream dal portale con l'IP della tua rete WiFi.
- *  - Il telefono resta il "pupazzoventre" della sessione: il pulsante Riprova sul
- *    telefono continua a rigenerare token e a riagganciare in caso di errore.
- *
- * NB: il receiver Chromecast supporta mp4/HLS(m3u8)/DASH/mkv(H.264/AAC). I raw MPEG-TS
- * dei portali Stalker (extension=ts) NON sono trasmettibili: in quel caso l'app lo dice
- * chiaramente invece di fallire in silenzio (vedi isCastable).
- */
 object CastManager {
 
     private const val TAG = "CastManager"
@@ -105,18 +90,6 @@ object CastManager {
         }
     }
 
-    /**
-     * Elenco dei dispositivi Cast rilevati sulla rete (per il selettore in Compose).
-     * Usa il MediaRouter di sistema: API sincrona, nessun listener da gestire.
-     *
-     * FIX DUPLICATI (v5.1→v6): prima si filtrava per NOME ("cast" nel nome o
-     * descrizione): il MediaRouter espone più route per lo stesso Chromecast
-     * (route del framework + route "Cast" secondarie della TV) e la Smart TV
-     * col Chromecast integrato appariva 2-3 volte. Ora si accetta SOLO chi
-     * supporta la CATEGORIA DI CONTROLLO Cast (la stessa del OptionsProvider):
-     * è il criterio con cui il framework dichiara un vero receiver Cast.
-     * La dedupe per nome amichevole rimuove gli eventuali doppioni residui.
-     */
     fun availableRoutes(): List<Pair<String, String>> {
         val context = appContext ?: return emptyList()
         return try {
@@ -143,17 +116,6 @@ object CastManager {
         }
     }
 
-    /**
-     * Seleziona il dispositivo e avvia la trasmissione del contenuto. La connessione al
-     * receiver è ASINCRONA: il contenuto viene caricato quando la sessione è CONNECTED
-     * (vedi il CastStateListener in initialize: esegue pendingLoad al CONNECTED).
-     *
-     * FIX "LO STREAM NON PARTE MAI" (v5.1→v6): se l'utente sceglie un route mentre
-     * la sessione era GIÀ connessa su quel device, lo stato Cast non attraversa
-     * nessun cambiamento e pendingLoad restava in attesa PER SEMPRE: l'app diceva
-     * "collegato" ma il video non partiva mai. Ora, se la sessione è già attiva sul
-     * device scelto, il load parte immediatamente.
-     */
     fun selectDeviceAndLoad(context: Context, routeId: String, url: String, title: String, posterUrl: String?) {
         pendingLoad = { loadCurrentContent(url, title, posterUrl) }
         // La trasmissione può durare a schermo spento: tiene sveglia radio Wi-Fi
@@ -190,15 +152,6 @@ object CastManager {
         }
     }
 
-    /**
-     * FIX v7 "IL BOTTONE CAST NON DIVENTA PIENO" (test sul Chromecast salotto):
-     * dopo un primo load rifiutato dal receiver può capitare che l'evento di
-     * stato del framework arrivi prima che la UI lo legga o si perda del tutto:
-     * la sessione È attiva (il receiver suona) ma [isCasting] resta false —
-     * niente bottone pieno, il video locale non va in pausa, la barra resta a 0.
-     * Questo sync difensivo rilegge la sessione VERA dal SessionManager ogni
-     * secondo (lo chiama la UI) e riallinea lo stato osservabile in ogni caso.
-     */
     fun refreshConnectionState() {
         val session = try {
             castContext?.sessionManager?.currentCastSession
@@ -251,13 +204,6 @@ object CastManager {
         }
     }
 
-    /**
-     * Un contenuto è trasmettibile SOLO se il receiver può decodificarlo:
-     * sì per mp4/HLS/DASH/mkv/webm/avi/mov e VOD Xtream, NO per i raw MPEG-TS
-     * dei portali MAC (che il Chromecast non demuxa da solo).
-     * I FILE LOCALI sono sempre trasmettibili: vengono serviti dal telefono
-     * tramite LocalStreamServer (streaming locale via HTTP), come BubbleUPnP.
-     */
     fun isCastable(url: String): Boolean {
         val lower = url.substringBefore("?").lowercase(Locale.ROOT)
         // File locale (file://, content://, percorso): sempre sì, via LocalStreamServer
@@ -271,14 +217,6 @@ object CastManager {
             url.contains("hls", ignoreCase = true)
     }
 
-    /**
-     * Contenuti che il Chromecast potrebbe mostrare SOLO AUDIO (o niente).
-     * v8: per i FILE LOCALI la decisione non è più a sentimentimento: si sonda
-     * il codec video reale con MediaExtractor (MediaProbe). H.264/VP8 si
-     * trasmettono senza avvisi (funzionano su OGNI Chromecast); HEVC, MPEG-2,
-     * MPEG-4 part 2, VP9, AV1 → avviso con proposta di conversione.
-     * Per i flussi remoti resta l'euristica (live IPTV spesso MPEG-2/HEVC).
-     */
     fun isRiskyForChromecast(url: String): Boolean {
         val lower = url.substringBefore("?").lowercase(Locale.ROOT)
         val isLocalFile = url.startsWith("file:") || url.startsWith("content:") ||
@@ -307,37 +245,60 @@ object CastManager {
     var isTranscodeCast by mutableStateOf(false)
         private set
 
-    /**
-     * Da chiamare PRIMA di una trasmissione DIRETTA (senza conversione):
-     * ferma l'eventuale conversione ancora attiva da una trasmissione precedente.
-     */
     fun prepareDirectCast() {
         CastTranscoder.stop()
         isTranscodeCast = false
     }
 
-    /**
-     * AVVIO CON CONVERSIONE: trasforma il contenuto in H.264/AAC MPEG-TS via
-     * libVLC (CastTranscoder) e lo passa al receiver come flusso live.
-     * Ritorna false se il motore non parte: in quel caso la UI trasmette senza
-     * conversione.
-     */
     fun startCastTranscoded(
         context: Context, routeId: String, sourceUrl: String,
         title: String, posterUrl: String?
     ): Boolean {
-        val url = CastTranscoder.start(context, sourceUrl, TranscodeMode.TRANSCODE) ?: return false
-        isTranscodeCast = true
-        selectDeviceAndLoad(context, routeId, url, title, posterUrl)
-        return true
+        val appCtx = context.applicationContext
+        // Avvia il transcoder SOLO quando la sessione Cast è CONNECTED, così il receiver
+        // si connette immediatamente all'inizio dello stream MPEG-TS (header PAT/PMT/SPS).
+        pendingLoad = {
+            val url = CastTranscoder.start(appCtx, sourceUrl, TranscodeMode.TRANSCODE)
+            if (url != null) {
+                isTranscodeCast = true
+                loadCurrentContent(url, title, posterUrl)
+            } else {
+                isTranscodeCast = false
+                Toast.makeText(
+                    appCtx,
+                    CastTranscoder.lastError ?: "Errore avvio conversione",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        StreamKeepAlive.acquire(appCtx)
+        try {
+            val router = MediaRouter.getInstance(appCtx)
+            val route = router.routes.firstOrNull { it.id == routeId } ?: run {
+                pendingLoad = null
+                StreamKeepAlive.release()
+                return false
+            }
+            val session = try {
+                castContext?.sessionManager?.currentCastSession
+            } catch (_: Exception) { null }
+            val alreadyThisDevice = session != null &&
+                session.castDevice?.friendlyName == route.name?.toString()
+            if (alreadyThisDevice) {
+                pendingLoad?.invoke()
+                pendingLoad = null
+                return true
+            }
+            router.selectRoute(route)
+            return true
+        } catch (e: Exception) {
+            Log.e(TAG, "startCastTranscoded: ${e.message}")
+            pendingLoad = null
+            StreamKeepAlive.release()
+            return false
+        }
     }
 
-    /**
-     * Lancia la trasmissione del contenuto sul dispositivo Cast già connesso (la sessione
-     * viene avviata dal selettore di sistema quando l'utente sceglie il device).
-     * Se [url] è un file locale, lo mette in streaming dal telefono tramite
-     * LocalStreamServer e trasmette l'URL locale al receiver.
-     */
     fun loadCurrentContent(url: String, title: String, posterUrl: String?) {
         val client = castContext?.sessionManager?.currentCastSession?.remoteMediaClient
         if (client == null) {
