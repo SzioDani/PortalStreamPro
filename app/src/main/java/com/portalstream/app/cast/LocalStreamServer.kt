@@ -5,34 +5,18 @@ import android.net.Uri
 import android.util.Log
 import java.io.File
 import java.io.OutputStream
+import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * 🌐 Mini server HTTP locale (per la trasmissione dei FILE LOCALI via Cast/DLNA).
- *
- * Chromecast e renderer DLNA scaricano i contenuti via HTTP: un file content://
- * sul telefono non è raggiungibile dalla TV. Così come fa BubbleUPnP, il
- * telefono apre un server sulla rete WiFi e serve il file locale via
- * http://<ip-del-telefono>:porta/<id>, con pieno supporto Range (seek) e MIME
- * dichiarato per estensione. Il ciclo di vita è gestito dall'activity: si avvia
- * on demand (startFor) e si spegne con stop.
- *
- * Thread-per-connection su un pool ridotto: un Chromecast apre 1-2 connessioni
- * concorrenti, un renderer DLNA tipicamente una sola.
- */
 object LocalStreamServer {
 
     private const val TAG = "LocalStreamServer"
-    /** Identificativo del path servito (pubblico: DlnaManager lo riconosce). */
     const val SERVER_ID = "pslocal"
 
-    // Flag DLNA per il header contentFeatures.dlna.org (valori identici a
-    // UniversalMediaServer): OP=01 = range/seek supportato, CI=0 = contenuto
-    // non convertito, FLAGS 017000... = DLNAv1.5 + stalling + streaming.
-    // Le TV LG NetCast SCARTANO il flusso senza questo header.
     private const val DLNA_CONTENT_FEATURES =
         "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
@@ -40,40 +24,18 @@ object LocalStreamServer {
     private val running = AtomicBoolean(false)
     private val threadPool = Executors.newCachedThreadPool()
 
-    // Contesto corrente del file servito: UNO per volta (il player trasmette
-    // un contenuto alla volta; quando cambi file si chiama startFor di nuovo).
     @Volatile private var servedUri: Uri? = null
+    @Volatile private var proxyTargetUrl: String? = null
     @Volatile private var servedMime: String = "video/mp4"
     @Volatile private var servedSize: Long = -1L
     @Volatile private var resolverContext: Context? = null
-
-    // v9: file sottotitoli .srt estratti (o sidecar) da servire su /pslocal/subs.srt
     @Volatile private var subtitleFile: File? = null
-    // v9: quarto campo del protocolInfo (DLNA.ORG_PN=...;OP=...;CI=...;FLAGS=...)
-    // coordinato da DlnaManager PRIMA del SetAVTransportURI: l'header HTTP
-    // contentFeatures.dlna.org deve coincidere AL 100% con quello dichiarato
-    // nel DIDL-Lite (NetCast li confronta).
     @Volatile private var contentFeaturesOverride: String? = null
 
     class LocalStreamException(message: String) : Exception(message)
 
-    /**
-     * Avvia il server e registra il file da servire. Ritorna l'URL HTTP completo
-     * (http://IP:porta/ID) che il receiver userà per scaricare il file.
-     * Se il telefono non è su WiFi (nessun IP locale), lancia LocalStreamException.
-     */
-    @Synchronized
-    fun startFor(context: Context, fileUri: Uri, mime: String): String {
-        resolverContext = context.applicationContext
-        servedUri = fileUri
-        servedMime = mime.ifBlank { "video/mp4" }
-        servedSize = measureSize(fileUri)
-        if (servedSize <= 0) {
-            throw LocalStreamException("File non leggibile o vuoto: $fileUri")
-        }
+    private fun ensureServerStarted(): Pair<String, Int> {
         if (!running.get()) {
-            // NB: ServerSocket(0) = porta libera automatica. performancePreferences
-            // NON esiste su Android (è java.net(Socket) desktop): rimosso.
             val socket = ServerSocket(0).apply {
                 reuseAddress = true
             }
@@ -91,56 +53,60 @@ object LocalStreamServer {
         )
         val port = serverSocket?.localPort
             ?: throw LocalStreamException("Server locale non avviato")
-        // FIX DLNA v7: l'URL deve terminare con l'ESTENSIONE REALE del file:
-        // NetCast ignora il MIME dichiarato se l'URL non finisce con
-        // ".mkv/.mp4/.ts/..." (un /stream/1234 astratto viene rifiutato).
-        // FIX v7 anche il DOPPIO URL-ENCODE: fileNameOf restituisce il nome
-        // GREZZO (con il DISPLAY_NAME vero del content://) e SOLO qui viene
-        // codificato UNA volta (%20 per gli spazi, formato path).
+        return ip to port
+    }
+
+    @Synchronized
+    fun startFor(context: Context, fileUri: Uri, mime: String): String {
+        resolverContext = context.applicationContext
+        proxyTargetUrl = null
+        servedUri = fileUri
+        servedMime = mime.ifBlank { "video/mp4" }
+        servedSize = measureSize(fileUri)
+        if (servedSize <= 0) {
+            throw LocalStreamException("File non leggibile o vuoto: $fileUri")
+        }
+        val (ip, port) = ensureServerStarted()
         val rawName = fileNameOf(fileUri, mime)
         val encodedName = java.net.URLEncoder.encode(rawName, "UTF-8")
             .replace("+", "%20")
-            // l'estensione (es. ".mkv") deve restare leggibile: riporta il
-            // punto in chiaro (URLEncoder non lo codifica, ma la sequence %2E
-            // di vecchie versioni va comunque normalizzata)
             .replace("%2E", ".")
         return "http://$ip:$port/$SERVER_ID/$encodedName"
     }
 
-    /** MIME del file correntemente servito (per la UI e il receiver). */
+    @Synchronized
+    fun proxyTranscode(internalVlcUrl: String, fileName: String = "stream.ts"): String {
+        servedUri = null
+        servedSize = -1L
+        servedMime = "video/mp2t"
+        proxyTargetUrl = internalVlcUrl
+        val (ip, port) = ensureServerStarted()
+        return "http://$ip:$port/$SERVER_ID/$fileName"
+    }
+
     val servedMimeType: String
         get() = servedMime
 
-    /** Sorgente originale (content://, file:// o percorso) del file servito:
-     *  serve a DlnaManager per la sonda codec (MediaProbe). */
     val servedSourceUri: String?
         get() = servedUri?.toString()
 
-    /** v9: registra il file .srt da servire (null = nessun sottotitolo).
-     *  Chiamato da DlnaManager quando l'utente attiva i sottotitoli dalla UI. */
     fun setSubtitleFile(file: File?) {
         subtitleFile = file
     }
 
-    /** v9: URL pubblico del file sottotitoli (null se il server non è attivo). */
     fun subtitleUrl(): String? {
         val port = serverSocket?.localPort ?: return null
         val ip = getLocalIpAddress() ?: return null
         return "http://$ip:$port/$SERVER_ID/subs.srt"
     }
 
-    /** v9: quarto campo del protocolInfo da riflettere nell'header HTTP
-     *  contentFeatures.dlna.org (deve essere IDENTICO a quello del DIDL-Lite). */
     fun setDlnaContentFeatures(fourthField: String?) {
         contentFeaturesOverride = fourthField?.ifBlank { null }
     }
 
-    /** Dimensione in byte del file correntemente servito (-1 se sconosciuta).
-     *  Serve al DIDL-Lite (attributo size) e alla diagnostica. */
     val servedFileSize: Long
         get() = servedSize
 
-    /** MIME per estensione: usato dall'activity quando avvia una trasmissione. */
     fun guessMimeFor(url: String): String {
         val lower = url.substringBefore("?").lowercase()
         return when {
@@ -157,7 +123,6 @@ object LocalStreamServer {
         }
     }
 
-    /** Ferma il server (chiamato a fine trasmissione o onDestroy dell'activity). */
     @Synchronized
     fun stop() {
         running.set(false)
@@ -166,12 +131,9 @@ object LocalStreamServer {
         } catch (_: Exception) {}
         serverSocket = null
         servedUri = null
+        proxyTargetUrl = null
         resolverContext = null
     }
-
-    // =====================================================================
-    // Loop di accettazione connessioni
-    // =====================================================================
 
     private fun acceptLoop(server: ServerSocket) {
         while (running.get()) {
@@ -184,20 +146,32 @@ object LocalStreamServer {
             threadPool.execute { handleClient(client) }
         }
     }
-
+    
     private fun handleClient(client: Socket) {
         try {
             client.soTimeout = 15000
             val input = client.getInputStream()
-            // UN SOLO reader per tutta la richiesta: due BufferedReader separati
-            // sullo stesso stream si rubano i byte dal buffer interno e gli
-            // header successivi (Range!) andrebbero persi -> timeout 15s e
-            // connessione morta sul receiver.
             val reader = input.bufferedReader(Charsets.UTF_8)
             val requestLine = reader.readLine() ?: return
             Log.d(TAG, "Richiesta: $requestLine da ${client.inetAddress.hostAddress}")
             val parts = requestLine.split(" ")
-            if (parts.size < 2 || parts[0] != "GET" && parts[0] != "HEAD") {
+            if (parts.size < 2) {
+                respondError(client, 400, "Bad Request")
+                return
+            }
+            if (parts[0] == "OPTIONS") {
+                val optHeaders = buildString {
+                    append("HTTP/1.1 204 No Content\r\n")
+                    append("Access-Control-Allow-Origin: *\r\n")
+                    append("Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n")
+                    append("Access-Control-Allow-Headers: Range, Content-Type\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                client.getOutputStream().write(optHeaders.toByteArray(Charsets.UTF_8))
+                client.getOutputStream().flush()
+                return
+            }
+            if (parts[0] != "GET" && parts[0] != "HEAD") {
                 respondError(client, 405, "Method Not Allowed")
                 return
             }
@@ -205,10 +179,6 @@ object LocalStreamServer {
                 respondError(client, 404, "Not Found")
                 return
             }
-            // v9: ENDPOINT SOTTOTITOLI — /pslocal/subs.srt serve il file .srt
-            // registrato da DlnaManager (estratto dalla traccia SubRip del file
-            // o sidecar). Le TV Samsung/LG lo scaricano quando il DIDL-Lite
-            // dichiara il secondo <res> text/srt (sec:CaptionInfoEx).
             if (parts[1].endsWith("/subs.srt")) {
                 val subs = subtitleFile
                 if (subs == null || !subs.exists()) {
@@ -219,7 +189,6 @@ object LocalStreamServer {
                 else writeSubsHead(client, subs)
                 return
             }
-            // Legge TUTTI gli header con lo stesso reader finché la riga vuota
             var rangeHeader: String? = null
             var line = reader.readLine()
             while (line != null && line.isNotBlank()) {
@@ -232,6 +201,13 @@ object LocalStreamServer {
                 }
                 line = reader.readLine()
             }
+
+            val targetProxy = proxyTargetUrl
+            if (targetProxy != null) {
+                respondProxy(client, targetProxy, headOnly = (parts[0] == "HEAD"))
+                return
+            }
+
             val uri = servedUri ?: run {
                 respondError(client, 503, "Service Unavailable")
                 return
@@ -247,14 +223,53 @@ object LocalStreamServer {
         }
     }
 
+    private fun respondProxy(client: Socket, targetUrl: String, headOnly: Boolean) {
+        val out = client.getOutputStream()
+        val headers = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Server: PortalStreamPro\r\n")
+            append("Content-Type: video/mp2t\r\n")
+            append("Access-Control-Allow-Origin: *\r\n")
+            append("Access-Control-Expose-Headers: Content-Type, transferMode.dlna.org, contentFeatures.dlna.org\r\n")
+            append("Accept-Ranges: none\r\n")
+            append("transferMode.dlna.org: Streaming\r\n")
+            append("contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n")
+            append("Cache-Control: no-store\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        out.write(headers.toByteArray(Charsets.UTF_8))
+        out.flush()
+        if (headOnly) return
+
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 15000
+                requestMethod = "GET"
+            }
+            conn.inputStream.use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (running.get() && proxyTargetUrl != null) {
+                    val read = input.read(buf)
+                    if (read < 0) break
+                    out.write(buf, 0, read)
+                }
+            }
+            out.flush()
+        } catch (e: Exception) {
+            Log.d(TAG, "Proxy stream chiuso: ${e.message}")
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
     private fun respondHead(client: Socket, uri: Uri, rangeHeader: String?) {
         val size = servedSize.takeIf { it > 0 } ?: measureSize(uri)
         if (size <= 0) {
             respondError(client, 404, "Not Found")
             return
         }
-        // HEAD: alcuni receiver mandano Range=0- per sondare: risponde 206 con
-        // lo stesso intervallo che restituirebbe il GET.
         var start = 0L
         var end = size - 1
         var partial = false
@@ -295,8 +310,6 @@ object LocalStreamServer {
                 }
             }
         }
-        // 206 + Content-Range CORRETTI: senza di questi il receiver (Chromecast)
-        // non può fare seek, e una Content-Length sbagliata corrompe il download.
         writeHeaders(client, size, start, end, partial, body = true)
         val out = client.getOutputStream()
         context.contentResolver.openInputStream(uri)?.use { input ->
@@ -316,21 +329,18 @@ object LocalStreamServer {
     ) {
         val out = client.getOutputStream()
         val status = if (partial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
-        // Lunghezza del corpo INVIATO: end-start+1 (NON la dimensione totale!)
         val bodyLength = (end - start + 1).coerceAtLeast(0L)
         val headers = buildString {
             append(status).append("\r\n")
             append("Server: PortalStreamPro\r\n")
             append("Content-Type: ").append(servedMime).append("\r\n")
+            append("Access-Control-Allow-Origin: *\r\n")
             append("Accept-Ranges: bytes\r\n")
             append("Content-Length: ").append(bodyLength).append("\r\n")
             if (partial) {
                 append("Content-Range: bytes ").append(start).append('-').append(end)
                     .append('/').append(size).append("\r\n")
             }
-            // --- HEADER DLNA (FIX NetCast v7, come UniversalMediaServer) ---
-            // NetCast/webOS ispezionano il server CON HEAD/GET+Range PRIMA di
-            // accettare il flusso: senza questi due header scartano lo stream.
             append("contentFeatures.dlna.org: ")
                 .append(contentFeaturesOverride ?: DLNA_CONTENT_FEATURES).append("\r\n")
             append("transferMode.dlna.org: Streaming\r\n")
@@ -342,16 +352,11 @@ object LocalStreamServer {
         if (!body) out.flush()
     }
 
-    // =====================================================================
-    // v9 — SOTTOTITOLI via HTTP (architettura BubbleUPnP / UMS DidlHelper:
-    // il DIDL-Lite dichiara <res protocolInfo="http-get:*:text/srt:*"> e
-    // sec:CaptionInfoEx; la TV scarica il .srt da questo endpoint).
-    // =====================================================================
-
     private fun subsHeaders(subs: File, body: Boolean): String = buildString {
         append("HTTP/1.1 200 OK\r\n")
         append("Server: PortalStreamPro\r\n")
         append("Content-Type: text/srt; charset=utf-8\r\n")
+        append("Access-Control-Allow-Origin: *\r\n")
         append("Content-Length: ").append(subs.length()).append("\r\n")
         append("Accept-Ranges: none\r\n")
         append("transferMode.dlna.org: Interactive\r\n")
@@ -416,10 +421,6 @@ object LocalStreamServer {
         } catch (_: Exception) {}
     }
 
-    // =====================================================================
-    // Helper
-    // =====================================================================
-
     private fun measureSize(uri: Uri): Long {
         val ctx = resolverContext ?: return -1L
         return try {
@@ -435,9 +436,6 @@ object LocalStreamServer {
     }
 
     private fun fileNameOf(uri: Uri, mime: String): String {
-        // 1) nome VERO per i content:// (file manager / MediaStore / SAF):
-        //    l'ultimo segmento del path è spesso un ID numerico inutile
-        //    (es. "content://.../video/26") — si interroga il provider.
         var name: String? = null
         val ctx = resolverContext
         if (uri.scheme == "content" && ctx != null) {
@@ -448,16 +446,12 @@ object LocalStreamServer {
                         if (idx >= 0 && !cursor.isNull(idx)) name = cursor.getString(idx)
                     }
                 }
-            } catch (_: Exception) {
-            }
+            } catch (_: Exception) {}
         }
-        // 2) fallback: file:// o ultima parte del percorso
         if (name.isNullOrBlank()) {
             name = uri.lastPathSegment?.substringAfterLast('/')
         }
         var result = name?.takeIf { it.isNotBlank() } ?: "video"
-        // 3) assicura l'ESTENSIONE VIDEO: NetCast la richiede nell'URL. Se il
-        //    nome non ce l'ha ("video"), la deduce dal MIME servito.
         val lower = result.lowercase()
         val hasVideoExt = listOf(
             ".mkv", ".mp4", ".m4v", ".ts", ".m2ts", ".mts", ".avi", ".webm",
@@ -479,7 +473,6 @@ object LocalStreamServer {
         return result
     }
 
-    /** IP locale del telefono sulla rete WiFi (null se non connesso). */
     fun getLocalIpAddress(): String? {
         return try {
             java.net.NetworkInterface.getNetworkInterfaces().asSequence()
