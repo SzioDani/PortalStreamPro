@@ -653,7 +653,7 @@ object DlnaManager {
         return false
     }
 
-    private fun transportState(renderer: DlnaRenderer): String? {
+    private suspend fun transportState(renderer: DlnaRenderer): String? {
         val body = soapCallRaw(renderer.controlUrl, "GetTransportInfo") { "<InstanceID>0</InstanceID>" }
         return body?.let { findFirstTextByLocalName(it, "CurrentTransportState") }
     }
