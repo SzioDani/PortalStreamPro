@@ -501,7 +501,7 @@ object DlnaManager {
             return@withContext false
         }
 
-        kotlinx.coroutines.delay(300)
+        kotlinx.coroutines.delay(if (converted) 1200 else 300)
         var playOk = soapCall(renderer.controlUrl, "Play") { instanceId(it) + "<Speed>1</Speed>" }
         if (!playOk && isRendererPlaying(renderer)) {
             playOk = true
