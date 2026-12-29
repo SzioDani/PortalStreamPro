@@ -166,7 +166,7 @@ object CastTranscoder {
     private var activeStartSeconds: Double = 0.0
     private var activeScaleNeeded: Boolean = false
     private var activeAudioToAac: Boolean = false
-    private var useHwDecode: Boolean = true
+    private var useHwDecode: Boolean = false
     private var outPort: Int = 0
     private var outPath: String = "stream.ts"
 
@@ -183,7 +183,7 @@ object CastTranscoder {
         sourceUrl: String,
         mode: TranscodeMode,
         startSeconds: Double = 0.0,
-        allowHw: Boolean = true
+        allowHw: Boolean = false
     ): String? {
         stopLocked()
         useHwDecode = allowHw
@@ -246,7 +246,7 @@ object CastTranscoder {
         val isLocal = sourceUrl.startsWith("content://") || sourceUrl.startsWith("/") ||
             sourceUrl.startsWith("file:")
         activeScaleNeeded = mode == TranscodeMode.TRANSCODE &&
-            probe != null && probe.width > 960 && probe.width > 0
+            probe != null && probe.width > 854 && probe.width > 0
         activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
         val audioIdx = probe?.preferredAudioOrder ?: 0
 
@@ -338,9 +338,9 @@ object CastTranscoder {
             TranscodeMode.TRANSCODE -> {
                 sb.append("vcodec=h264,vb=1800")
                 if (activeScaleNeeded && probe != null) {
-                    val scaled = (probe.height * 960.0 / probe.width).toInt().coerceAtLeast(2)
+                    val scaled = (probe.height * 854.0 / probe.width).toInt().coerceAtLeast(2)
                     val even = if (scaled % 2 == 0) scaled else scaled + 1
-                    sb.append(",width=960,height=").append(even)
+                    sb.append(",width=845,height=").append(even)
                 }
                 sb.append(",fps=24")
                 sb.append(",acodec=mp4a,ab=192,channels=2,samplerate=48000,afilter=normvol")
