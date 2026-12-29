@@ -237,6 +237,10 @@ object CastTranscoder {
             if (mode == TranscodeMode.TRANSCODE) {
                 add("--sout-x264-preset=ultrafast")
                 add("--sout-x264-tune=zerolatency")
+                add("--sout-x264-keyint=30")
+                add("--sout-x264-min-keyint=15")
+                add("--sout-x264-profile=main")
+                add("--sout-mux-caching=1500")
             }
         }
         libVLC = try {
@@ -272,10 +276,9 @@ object CastTranscoder {
             probe != null && probe.width > 1280 && probe.width > 0
         activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
         media?.apply {
-            // Decode HARDWARE senza direct rendering: la GPU decodifica l'HEVC e
-            // i frame restano disponibili per l'encoder (col direct rendering
-            // attivo i frame NON passano dal transcode e si spedirebbe solo audio).
-            setHWDecoderEnabled(true, false)
+            // In TRANSCODE su Android serve decodifica software per passare i frame a x264;
+            // in REMUX (vcodec=copy) non c'è decodifica video.
+            setHWDecoderEnabled(false, false)
             if (isLocal) {
                 addOption(":file-caching=1500")
                 addOption(":demux=avformat")
@@ -286,7 +289,7 @@ object CastTranscoder {
             addOption(":no-spu")
             addOption(":audio-language=it,ita,italiano,en,eng,und")
             if (startSeconds > 0) addOption(":start-time=$startSeconds")
-            addOption(soutChain(mode, ip, port, probe))
+            addOption(soutChain(mode, port, probe))
         }
         player = MediaPlayer(vlc)
         player?.setEventListener { event ->
@@ -346,11 +349,11 @@ object CastTranscoder {
      *  REMUX:     transcode{vcodec=copy,acodec=copy|mp4a} — nessuna ricodifica
      *             video, sottotitoli scartati (nessuno scodec configurato)
      */
-    private fun soutChain(mode: TranscodeMode, ip: String, port: Int, probe: MediaProbeInfo?): String {
+    private fun soutChain(mode: TranscodeMode, port: Int, probe: MediaProbeInfo?): String {
         val sb = StringBuilder(":sout=#transcode{")
         when (mode) {
             TranscodeMode.TRANSCODE -> {
-                sb.append("vcodec=h264,vb=1500")
+                sb.append("vcodec=h264,venc=x264,vb=1500")
                 if (activeScaleNeeded && probe != null) {
                     val scaled = (probe.height * 1280.0 / probe.width).toInt().coerceAtLeast(2)
                     val even = if (scaled % 2 == 0) scaled else scaled + 1
@@ -364,12 +367,10 @@ object CastTranscoder {
                     .append(if (activeAudioToAac) "mp4a,ab=192,channels=2,samplerate=48000" else "copy")
             }
         }
-        sb.append("}:http{mux=ts,dst=").append(ip).append(':').append(port)
-            .append('/').append(if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts")
-            .append('}')
+        val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
+        sb.append("}:http{mux=ts,dst=0.0.0.0:").append(port).append('/').append(path).append('}')
         return sb.toString()
     }
-
     /** Cerca una porta libera nella 8210-8249 (verifica con bind reale). */
     private fun findFreePort(): Int? {
         for (p in 8210 until 8250) {
