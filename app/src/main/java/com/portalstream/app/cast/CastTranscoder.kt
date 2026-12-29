@@ -166,6 +166,7 @@ object CastTranscoder {
     private var activeStartSeconds: Double = 0.0
     private var activeScaleNeeded: Boolean = false
     private var activeAudioToAac: Boolean = false
+    private var useHwDecode: Boolean = true
     private var outPort: Int = 0
     private var outPath: String = "stream.ts"
 
@@ -181,9 +182,11 @@ object CastTranscoder {
         context: Context,
         sourceUrl: String,
         mode: TranscodeMode,
-        startSeconds: Double = 0.0
+        startSeconds: Double = 0.0,
+        allowHw: Boolean = true
     ): String? {
         stopLocked()
+        useHwDecode = allowHw
         val appCtx = context.applicationContext
         val ip = LocalStreamServer.getLocalIpAddress() ?: run {
             lastError = "nessuna rete locale (collega il telefono al WiFi della TV)"
@@ -248,7 +251,7 @@ object CastTranscoder {
         val audioIdx = probe?.preferredAudioOrder ?: 0
 
         media?.apply {
-            setHWDecoderEnabled(true, false)
+            setHWDecoderEnabled(useHwDecode, false)
             if (isLocal) {
                 addOption(":file-caching=2000")
                 addOption(":demux=avformat")
@@ -267,9 +270,16 @@ object CastTranscoder {
         player?.setEventListener { event ->
             when (event.type) {
                 MediaPlayer.Event.EncounteredError -> {
-                    Log.w(TAG, "Errore durante la conversione in tempo reale")
-                    lastError = "il motore non è riuscito a convertire questo contenuto"
-                    isTranscoding = false
+                    if (useHwDecode) {
+                        Log.w(TAG, "Decode HW fallito su questo HEVC: riprovo in software...")
+                        Thread {
+                            start(appCtx, sourceUrl, mode, startSeconds, allowHw = false)
+                        }.start()
+                    } else {
+                        Log.w(TAG, "Errore durante la conversione in tempo reale")
+                        lastError = "il motore non è riuscito a convertire questo contenuto"
+                        isTranscoding = false
+                    }
                 }
             }
         }
@@ -288,7 +298,7 @@ object CastTranscoder {
         val internalUrl = "http://$ip:$port/$outPath"
         val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
         streamUrl = publicUrl
-        Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (da $internalUrl, track=$audioIdx)")
+        Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (da $internalUrl, hw=$useHwDecode, track=$audioIdx)")
         return publicUrl
     }
 
@@ -312,7 +322,7 @@ object CastTranscoder {
         val src = activeSourceUrl
         val mode = activeMode
         if (ctx == null || src == null || mode == null) return null
-        return start(ctx, src, mode, startSeconds)
+        return start(ctx, src, mode, startSeconds, allowHw = useHwDecode)
     }
 
     fun currentMode(): TranscodeMode? = activeMode
@@ -358,7 +368,6 @@ object CastTranscoder {
         }
         return null
     }
-
     @Synchronized
     fun stop() {
         stopLocked()
