@@ -206,9 +206,8 @@ object CastTranscoder {
                 add("--sout-x264-keyint=30")
                 add("--sout-x264-min-keyint=15")
                 add("--sout-x264-profile=baseline")
-                add("--sout-x264-vbv-maxrate=2000")
-                add("--sout-x264-vbv-bufsize=2000")
-                add("--sout-mux-caching=2000")
+                add("--sout-x264-vbv-maxrate=1800")
+                add("--sout-x264-vbv-bufsize=1800")
             }
         }
         libVLC = try {
@@ -241,7 +240,7 @@ object CastTranscoder {
         val isLocal = sourceUrl.startsWith("content://") || sourceUrl.startsWith("/") ||
             sourceUrl.startsWith("file:")
         activeScaleNeeded = mode == TranscodeMode.TRANSCODE &&
-            probe != null && probe.width > 1280 && probe.width > 0
+            probe != null && probe.width > 960 && probe.width > 0
         activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
         val audioIdx = probe?.preferredAudioOrder ?: 0
 
@@ -257,7 +256,7 @@ object CastTranscoder {
             addOption(":no-spu")
             addOption(":audio-track=$audioIdx")
             if (startSeconds > 0) addOption(":start-time=$startSeconds")
-            addOption(soutChain(mode, port, probe))
+            addOption(soutChain(mode, ip, port, probe))
         }
         player = MediaPlayer(vlc)
         player?.setEventListener { event ->
@@ -271,6 +270,10 @@ object CastTranscoder {
         }
         player?.media = media
         player?.play()
+
+        // Attende fino a 2.5 secondi che libVLC apra effettivamente la porta HTTP
+        waitForPortReady(ip, port, 2500L)
+
         activeMode = mode
         activeSourceUrl = sourceUrl
         activeContext = appCtx
@@ -280,8 +283,22 @@ object CastTranscoder {
         isTranscoding = true
         val url = "http://$ip:$port/$outPath"
         streamUrl = url
-        Log.i(TAG, "${mode.name} avviato → $url (codec=${probe?.videoMime ?: "?"}, audio=${probe?.audioMime ?: "?"}, track=$audioIdx, start=${startSeconds}s)")
+        Log.i(TAG, "${mode.name} avviato → $url (codec=${probe?.videoMime ?: "?"}, track=$audioIdx)")
         return url
+    }
+
+    private fun waitForPortReady(ip: String, port: Int, timeoutMs: Long) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                java.net.Socket().use { s ->
+                    s.connect(java.net.InetSocketAddress(ip, port), 150)
+                    return
+                }
+            } catch (_: Exception) {
+                try { Thread.sleep(100) } catch (_: Exception) { return }
+            }
+        }
     }
 
     @Synchronized
@@ -300,15 +317,15 @@ object CastTranscoder {
         else -> false
     }
 
-    private fun soutChain(mode: TranscodeMode, port: Int, probe: MediaProbeInfo?): String {
+    private fun soutChain(mode: TranscodeMode, ip: String, port: Int, probe: MediaProbeInfo?): String {
         val sb = StringBuilder(":sout=#transcode{")
         when (mode) {
             TranscodeMode.TRANSCODE -> {
-                sb.append("vcodec=h264,venc=x264,vb=1500")
+                sb.append("vcodec=h264,vb=1400")
                 if (activeScaleNeeded && probe != null) {
-                    val scaled = (probe.height * 1280.0 / probe.width).toInt().coerceAtLeast(2)
+                    val scaled = (probe.height * 960.0 / probe.width).toInt().coerceAtLeast(2)
                     val even = if (scaled % 2 == 0) scaled else scaled + 1
-                    sb.append(",width=1280,height=").append(even)
+                    sb.append(",width=960,height=").append(even)
                 }
                 sb.append(",fps=25")
                 sb.append(",acodec=mp4a,ab=160,channels=2,samplerate=48000")
@@ -319,7 +336,7 @@ object CastTranscoder {
             }
         }
         val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
-        sb.append("}:http{mux=ts,dst=0.0.0.0:").append(port).append('/').append(path).append('}')
+        sb.append("}:http{mux=ts,dst=").append(ip).append(':').append(port).append('/').append(path).append('}')
         return sb.toString()
     }
 
