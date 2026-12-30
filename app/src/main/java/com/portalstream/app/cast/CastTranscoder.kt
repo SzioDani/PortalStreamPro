@@ -9,6 +9,9 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
 import java.io.File
 import java.net.ServerSocket
 
@@ -152,11 +155,19 @@ object CastTranscoder {
 
     private const val TAG = "CastTranscoder"
 
-    private var engine: HardwareTranscodeEngine? = null
+    private var libVLC: LibVLC? = null
+    private var player: MediaPlayer? = null
+    private var media: Media? = null
+    private var pfd: ParcelFileDescriptor? = null
+
     private var activeMode: TranscodeMode? = null
     private var activeSourceUrl: String? = null
     private var activeContext: Context? = null
     private var activeStartSeconds: Double = 0.0
+    private var activeScaleNeeded: Boolean = false
+    private var activeAudioToAac: Boolean = false
+    private var outPort: Int = 0
+    private var outPath: String = "stream.ts"
 
     var isTranscoding by mutableStateOf(false)
         private set
@@ -171,7 +182,7 @@ object CastTranscoder {
         sourceUrl: String,
         mode: TranscodeMode,
         startSeconds: Double = 0.0,
-        @Suppress("UNUSED_PARAMETER") allowHw: Boolean = true
+        forChromecast: Boolean = false
     ): String? {
         stopLocked()
         val appCtx = context.applicationContext
@@ -179,40 +190,142 @@ object CastTranscoder {
             lastError = "nessuna rete locale (collega il telefono al WiFi della TV)"
             return null
         }
+        val probe = try {
+            MediaProbe.probe(appCtx, sourceUrl)
+        } catch (_: Exception) { null }
         val port = findFreePort() ?: run {
             lastError = "nessuna porta libera per il flusso convertito"
             return null
         }
         lastError = null
-        val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
-
-        val newEngine = HardwareTranscodeEngine(
-            context = appCtx,
-            sourceUrl = sourceUrl,
-            mode = mode,
-            startSeconds = startSeconds,
-            port = port,
-            path = path,
-            onError = { msg ->
-                Log.w(TAG, "Errore transcodifica hardware: $msg")
-                lastError = msg
-                isTranscoding = false
+        val options = ArrayList<String>().apply {
+            add("--no-spu")
+            add("--no-osd")
+            add("--no-sout-all")
+            add("--audio-language=ita,it,italiano")
+            if (mode == TranscodeMode.TRANSCODE) {
+                add("--sout-x264-preset=ultrafast")
+                add("--sout-x264-tune=zerolatency")
+                add("--sout-x264-keyint=48")
+                add("--sout-x264-min-keyint=24")
+                add("--sout-x264-profile=baseline")
+                add("--sout-x264-vbv-maxrate=2000")
+                add("--sout-x264-vbv-bufsize=2000")
             }
-        )
-        newEngine.start()
-        engine = newEngine
+        }
+        libVLC = try {
+            LibVLC(appCtx, options)
+        } catch (e: Exception) {
+            lastError = "impossibile avviare il motore di conversione (${e.message})"
+            return null
+        }
+        val vlc = libVLC ?: return null
+        try {
+            media = if (sourceUrl.startsWith("content://")) {
+                val fd = appCtx.contentResolver.openFileDescriptor(Uri.parse(sourceUrl), "r")
+                    ?.also { pfd = it }?.fileDescriptor
+                    ?: run {
+                        lastError = "impossibile aprire il file da convertire"
+                        stopLocked()
+                        return null
+                    }
+                Media(vlc, fd)
+            } else if (sourceUrl.startsWith("/")) {
+                Media(vlc, Uri.fromFile(File(sourceUrl)))
+            } else {
+                Media(vlc, Uri.parse(sourceUrl))
+            }
+        } catch (e: Exception) {
+            lastError = "impossibile aprire la sorgente (${e.message})"
+            stopLocked()
+            return null
+        }
+        val isLocal = sourceUrl.startsWith("content://") || sourceUrl.startsWith("/") ||
+            sourceUrl.startsWith("file:")
+        activeScaleNeeded = mode == TranscodeMode.TRANSCODE &&
+            probe != null && probe.width > 960 && probe.width > 0
+        activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
+        val audioIdx = probe?.preferredAudioOrder ?: 0
+
+        val hlsDir = File(appCtx.cacheDir, "cast_hls").apply {
+            if (exists()) deleteRecursively()
+            mkdirs()
+        }
+
+        media?.apply {
+            setHWDecoderEnabled(true, false)
+            if (isLocal) {
+                addOption(":file-caching=2000")
+                addOption(":demux=avformat")
+                addOption(":avi-index=2")
+            } else {
+                addOption(":network-caching=3000")
+            }
+            addOption(":no-spu")
+            addOption(":no-sout-all")
+            addOption(":audio-language=ita,it,italiano")
+            addOption(":audio-track=$audioIdx")
+            if (startSeconds > 0) addOption(":start-time=$startSeconds")
+            addOption(soutChain(mode, ip, port, probe, forChromecast, hlsDir))
+        }
+        player = MediaPlayer(vlc)
+        player?.setEventListener { event ->
+            when (event.type) {
+                MediaPlayer.Event.EncounteredError -> {
+                    Log.w(TAG, "Errore durante la conversione in tempo reale")
+                    lastError = "il motore non è riuscito a convertire questo contenuto"
+                    isTranscoding = false
+                }
+            }
+        }
+        player?.media = media
+        player?.play()
 
         activeMode = mode
         activeSourceUrl = sourceUrl
         activeContext = appCtx
         activeStartSeconds = startSeconds
+        outPort = port
         isTranscoding = true
 
-        val internalUrl = "http://127.0.0.1:$port/$path"
-        val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, path)
-        streamUrl = publicUrl
-        Log.i(TAG, "${mode.name} hardware avviato via proxy → $publicUrl (da $internalUrl, start=${startSeconds}s)")
-        return publicUrl
+        if (forChromecast) {
+            val m3u8File = File(hlsDir, "stream.m3u8")
+            waitForFileReady(m3u8File, 4000L)
+            val publicUrl = LocalStreamServer.serveHlsFolder(hlsDir, "stream.m3u8")
+            streamUrl = publicUrl
+            Log.i(TAG, "TRANSCODE HLS avviato per Chromecast → $publicUrl")
+            return publicUrl
+        } else {
+            waitForPortReady(ip, port, 2500L)
+            outPath = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
+            val internalUrl = "http://$ip:$port/$outPath"
+            val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
+            streamUrl = publicUrl
+            Log.i(TAG, "${mode.name} DLNA avviato via proxy → $publicUrl")
+            return publicUrl
+        }
+    }
+
+    private fun waitForFileReady(file: File, timeoutMs: Long) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (file.exists() && file.length() > 30L) return
+            try { Thread.sleep(150) } catch (_: Exception) { return }
+        }
+    }
+
+    private fun waitForPortReady(ip: String, port: Int, timeoutMs: Long) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                java.net.Socket().use { s ->
+                    s.connect(java.net.InetSocketAddress(ip, port), 150)
+                    return
+                }
+            } catch (_: Exception) {
+                try { Thread.sleep(100) } catch (_: Exception) { return }
+            }
+        }
     }
 
     @Synchronized
@@ -225,6 +338,51 @@ object CastTranscoder {
     }
 
     fun currentMode(): TranscodeMode? = activeMode
+
+    private fun isAudioNeedingTranscode(audioMime: String?): Boolean = when (audioMime) {
+        "audio/vnd.dts", "audio/dts", "audio/eac3", "audio/truehd" -> true
+        else -> false
+    }
+
+    private fun soutChain(
+        mode: TranscodeMode,
+        ip: String,
+        port: Int,
+        probe: MediaProbeInfo?,
+        forChromecast: Boolean,
+        hlsDir: File
+    ): String {
+        val sb = StringBuilder(":sout=#transcode{")
+        when (mode) {
+            TranscodeMode.TRANSCODE -> {
+                sb.append("vcodec=h264,vb=1800")
+                if (activeScaleNeeded && probe != null) {
+                    val scaled = (probe.height * 960.0 / probe.width).toInt().coerceAtLeast(2)
+                    val even = if (scaled % 2 == 0) scaled else scaled + 1
+                    sb.append(",width=960,height=").append(even)
+                }
+                sb.append(",fps=24")
+                sb.append(",acodec=mp4a,ab=160,channels=2,samplerate=48000")
+            }
+            TranscodeMode.REMUX -> {
+                sb.append("vcodec=copy,acodec=")
+                    .append(if (activeAudioToAac) "mp4a,ab=192,channels=2,samplerate=48000" else "copy")
+            }
+        }
+        if (forChromecast) {
+            val m3u8Path = File(hlsDir, "stream.m3u8").absolutePath
+            val segPattern = File(hlsDir, "seg-######.ts").absolutePath
+            sb.append("}:std{access=livehttp{seglen=3,delsegs=true,numsegs=5,index=")
+                .append(m3u8Path)
+                .append(",index-url=seg-######.ts},mux=ts{use-key-frames},dst=")
+                .append(segPattern)
+                .append('}')
+        } else {
+            val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
+            sb.append("}:http{mux=ts,dst=").append(ip).append(':').append(port).append('/').append(path).append('}')
+        }
+        return sb.toString()
+    }
 
     private fun findFreePort(): Int? {
         for (p in 8210 until 8250) {
@@ -246,13 +404,21 @@ object CastTranscoder {
     }
 
     private fun stopLocked() {
-        try { engine?.stop() } catch (_: Exception) {}
-        engine = null
-        isTranscoding = false
-        streamUrl = null
-        activeMode = null
-        activeSourceUrl = null
-        activeContext = null
-        activeStartSeconds = 0.0
+        try { player?.setEventListener(null) } catch (_: Exception) {}
+        try { player?.stop() } catch (_: Exception) {}
+        try { player?.release() } catch (_: Exception) {}
+        try { media?.release() } catch (_: Exception) {}
+        try { libVLC?.release() } catch (_: Exception) {}
+        player = null
+        media = null
+        libVLC = null
+        try  { pfd?.close() } catch (_: Exception) {}
+		pfd = null
+		isTranscoding = false
+		streamUrl = null
+		activeMode = null
+		activeSourceUrl = null
+		activeContext = null
+		activeStartSeconds = 0.0
     }
 }
