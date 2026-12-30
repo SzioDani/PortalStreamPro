@@ -6,29 +6,15 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import com.portalstream.app.ui.player.SubtitleCue
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 
-/**
- * ESTRAZIONE SOTTOTITOLI da file locale (architettura BubbleUPnP/Gemini):
- * la traccia SubRip (S_TEXT/UTF8 dentro MKV, mime application/x-subrip) viene
- * letta con MediaExtractor — ogni sample è il testo della battuta e la sua
- * posizione temporale — e riscritta come file .srt nella cache dell'app,
- * che il LocalStreamServer espone su http://IP:PORT/pslocal/subs.srt.
- *
- * Solo le tracce SubRip sono estraibili (SSA/ASS/PGS non sono leggibili da
- * MediaExtractor: la UI le mostra come non attivabili).
- */
 object SubtitleExtractor {
 
     private const val TAG = "SubtitleExtractor"
 
-    /**
-     * Estrae la traccia [track] di [sourceUrl] in cacheDir/subs.srt.
-     * Ritorna il file creato, oppure null (traccia non SubRip / lettura
-     * impossibile su questo dispositivo).
-     */
     fun extractSrt(context: Context, sourceUrl: String, track: SubTrackInfo): File? {
         if (!track.extractable) return null
         val extractor = MediaExtractor()
@@ -109,5 +95,62 @@ object SubtitleExtractor {
         val s = (ms % 60_000) / 1000
         val milli = ms % 1000
         return String.format(java.util.Locale.US, "%02d:%02d:%02d,%03d", h, m, s, milli)
+    }
+
+    fun buildSrtFromCues(context: Context, cues: List<SubtitleCue>, syncOffsetMs: Int): File? {
+        return writeSubtitleFile(context, "opensubs.srt", buildSubtitleBody(cues, syncOffsetMs, vtt = false))
+    }
+
+    fun buildVttFromCues(context: Context, cues: List<SubtitleCue>, syncOffsetMs: Int): File? {
+        return writeSubtitleFile(context, "opensubs.vtt", buildSubtitleBody(cues, syncOffsetMs, vtt = true))
+    }
+
+    private fun buildSubtitleBody(cues: List<SubtitleCue>, syncOffsetMs: Int, vtt: Boolean): String {
+        // L'overlay locale mostra la battuta quando posMs+offset cade nel cue:
+        // per la TV i tempi vanno quindi spostati di -offset (anticipo>0).
+        val shifted = cues
+            .map { it.copy(startMs = it.startMs - syncOffsetMs, endMs = it.endMs - syncOffsetMs) }
+            .filter { it.endMs > 0 }
+            .sortedBy { it.startMs }
+        val sb = StringBuilder()
+        if (vtt) sb.append("WEBVTT\n\n")
+        var idx = 1
+        for (cue in shifted) {
+            sb.append(idx++).append('\n')
+            sb.append(subTimestamp(cue.startMs.coerceAtLeast(0), vtt))
+                .append(" --> ")
+                .append(subTimestamp(cue.endMs, vtt))
+                .append('\n')
+            sb.append(cue.text.replace(HTML_TAG_REGEX, "").trim()).append("\n\n")
+        }
+        return sb.toString()
+    }
+
+    private val HTML_TAG_REGEX = Regex("<[^>]*>|\\{\\\\[^}]*\\}")
+
+    /** Millisecondi → "HH:MM:SS,mmm" (SubRip) o "HH:MM:SS.mmm" (WebVTT). */
+    private fun subTimestamp(ms: Long, vtt: Boolean): String {
+        val h = ms / 3_600_000
+        val m = (ms % 3_600_000) / 60_000
+        val s = (ms % 60_000) / 1000
+        val milli = ms % 1000
+        return if (vtt) {
+            String.format(java.util.Locale.US, "%02d:%02d:%02d.%03d", h, m, s, milli)
+        } else {
+            String.format(java.util.Locale.US, "%02d:%02d:%02d,%03d", h, m, s, milli)
+        }
+    }
+
+    private fun writeSubtitleFile(context: Context, fileName: String, body: String): File? {
+        return try {
+            if (body.isBlank()) return null
+            val out = File(context.cacheDir, fileName)
+            FileOutputStream(out).use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            Log.i(TAG, "Scritto $fileName (${out.length()} byte)")
+            out
+        } catch (e: Exception) {
+            Log.w(TAG, "writeSubtitleFile($fileName): ${e.message}")
+            null
+        }
     }
 }
