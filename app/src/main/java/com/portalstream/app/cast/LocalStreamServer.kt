@@ -26,6 +26,7 @@ object LocalStreamServer {
 
     @Volatile private var servedUri: Uri? = null
     @Volatile private var proxyTargetUrl: String? = null
+    @Volatile private var hlsFolder: File? = null
     @Volatile private var servedMime: String = "video/mp4"
     @Volatile private var servedSize: Long = -1L
     @Volatile private var resolverContext: Context? = null
@@ -60,6 +61,7 @@ object LocalStreamServer {
     fun startFor(context: Context, fileUri: Uri, mime: String): String {
         resolverContext = context.applicationContext
         proxyTargetUrl = null
+        hlsFolder = null
         servedUri = fileUri
         servedMime = mime.ifBlank { "video/mp4" }
         servedSize = measureSize(fileUri)
@@ -77,13 +79,25 @@ object LocalStreamServer {
     @Synchronized
     fun proxyTranscode(internalVlcUrl: String, fileName: String = "stream.ts"): String {
         servedUri = null
+        hlsFolder = null
         servedSize = -1L
         servedMime = "video/mp2t"
         proxyTargetUrl = internalVlcUrl
         val (ip, port) = ensureServerStarted()
         return "http://$ip:$port/$SERVER_ID/$fileName"
     }
-
+    
+    @Synchronized
+	fun serveHlsFolder(dir: File, indexName: String = "stream.m3u8"): String {
+	    servedUri = null
+	    proxyTargetUrl = null
+	    servedSize = -1L
+	    servedMime = "application/x-mpegurl"
+	    hlsFolder = dir
+	    val (ip, port) = ensureServerStarted()
+	    return "http://$ip:$port/$SERVER_ID/$indexName"
+	}
+	
     val servedMimeType: String
         get() = servedMime
 
@@ -132,6 +146,7 @@ object LocalStreamServer {
         serverSocket = null
         servedUri = null
         proxyTargetUrl = null
+        hlsFolder = null
         resolverContext = null
     }
 
@@ -201,6 +216,37 @@ object LocalStreamServer {
                 }
                 line = reader.readLine()
             }
+            
+            val hlsDir = hlsFolder
+	         if (hlsDir != null) {
+	             val requestedName = parts[1].substringAfter("/$SERVER_ID/").substringBefore("?")
+	             val targetFile = File(hlsDir, requestedName)
+	             if (!targetFile.canonicalPath.startsWith(hlsDir.canonicalPath) || !targetFile.exists()) {
+	                 respondError(client, 404, "HLS Segment Not Found")
+	                 return
+	             }
+	             val isM3u8 = requestedName.endsWith(".m3u8", ignoreCase = true)
+	             val mime = if (isM3u8) "application/x-mpegurl" else "video/mp2t"
+	             val len = targetFile.length()
+	             val out = client.getOutputStream()
+	             val headers = buildString {
+	                 append("HTTP/1.1 200 OK\r\n")
+	                 append("Server: PortalStreamPro\r\n")
+	                 append("Content-Type: ").append(mime).append("\r\n")
+	                 append("Access-Control-Allow-Origin: *\r\n")
+	                 append("Content-Length: ").append(len).append("\r\n")
+	                 append("Cache-Control: no-store\r\n")
+	                 append("Connection: close\r\n\r\n")
+	             }
+	             out.write(headers.toByteArray(Charsets.UTF_8))
+	             if (parts[0] == "GET") {
+	                 targetFile.inputStream().use { input ->
+	                     copyStream(input, out, len)
+	                 }
+	             }
+	             out.flush()
+	             return
+	         }
 
             val targetProxy = proxyTargetUrl
             if (targetProxy != null) {
