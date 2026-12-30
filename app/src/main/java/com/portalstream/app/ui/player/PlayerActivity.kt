@@ -506,8 +506,10 @@ class PlayerActivity : ComponentActivity() {
             } else null
             CastManager.prepareDirectCast()
             val videoMime = probe?.videoMime
-            val hasSubs = !probe?.subtitleTracks.isNullOrEmpty()
-            val unsafeVideo = videoMime != null && !MediaProbe.isCastSafeCodec(videoMime)
+            // Su DLNA (Smart TV) tentiamo sempre prima la riproduzione diretta:
+            // se la TV non supporta il formato, interviene il fallback automatico di DlnaManager.
+            val hasSubs = false
+            val unsafeVideo = false
 
             fun toastOk(note: String) {
                 val extra = if (note.isNotBlank()) " ($note)" else ""
