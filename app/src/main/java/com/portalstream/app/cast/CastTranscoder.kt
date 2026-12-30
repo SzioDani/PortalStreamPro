@@ -9,9 +9,6 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.videolan.libvlc.LibVLC
-import org.videolan.libvlc.Media
-import org.videolan.libvlc.MediaPlayer
 import java.io.File
 import java.net.ServerSocket
 
@@ -155,20 +152,11 @@ object CastTranscoder {
 
     private const val TAG = "CastTranscoder"
 
-    private var libVLC: LibVLC? = null
-    private var player: MediaPlayer? = null
-    private var media: Media? = null
-    private var pfd: ParcelFileDescriptor? = null
-
+    private var engine: HardwareTranscodeEngine? = null
     private var activeMode: TranscodeMode? = null
     private var activeSourceUrl: String? = null
     private var activeContext: Context? = null
     private var activeStartSeconds: Double = 0.0
-    private var activeScaleNeeded: Boolean = false
-    private var activeAudioToAac: Boolean = false
-    private var useHwDecode: Boolean = false
-    private var outPort: Int = 0
-    private var outPath: String = "stream.ts"
 
     var isTranscoding by mutableStateOf(false)
         private set
@@ -183,137 +171,48 @@ object CastTranscoder {
         sourceUrl: String,
         mode: TranscodeMode,
         startSeconds: Double = 0.0,
-        allowHw: Boolean = false
+        @Suppress("UNUSED_PARAMETER") allowHw: Boolean = true
     ): String? {
         stopLocked()
-        useHwDecode = allowHw
         val appCtx = context.applicationContext
         val ip = LocalStreamServer.getLocalIpAddress() ?: run {
             lastError = "nessuna rete locale (collega il telefono al WiFi della TV)"
             return null
         }
-        val probe = try {
-            MediaProbe.probe(appCtx, sourceUrl)
-        } catch (_: Exception) { null }
         val port = findFreePort() ?: run {
             lastError = "nessuna porta libera per il flusso convertito"
             return null
         }
         lastError = null
-        val options = ArrayList<String>().apply {
-            add("--no-spu")
-            add("--no-osd")
-            add("--no-sout-all")
-            add("--audio-language=ita,it,italiano")
-            if (mode == TranscodeMode.TRANSCODE) {
-                add("--sout-x264-preset=ultrafast")
-                add("--sout-x264-tune=zerolatency")
-                add("--sout-x264-keyint=48")
-                add("--sout-x264-min-keyint=24")
-                add("--sout-x264-profile=main")
-                add("--sout-x264-vbv-maxrate=2200")
-                add("--sout-x264-vbv-bufsize=2200")
-                add("--sout-transcode-threads=4")
-            }
-        }
-        libVLC = try {
-            LibVLC(appCtx, options)
-        } catch (e: Exception) {
-            lastError = "impossibile avviare il motore di conversione (${e.message})"
-            return null
-        }
-        val vlc = libVLC ?: return null
-        try {
-            media = if (sourceUrl.startsWith("content://")) {
-                val fd = appCtx.contentResolver.openFileDescriptor(Uri.parse(sourceUrl), "r")
-                    ?.also { pfd = it }?.fileDescriptor
-                    ?: run {
-                        lastError = "impossibile aprire il file da convertire"
-                        stopLocked()
-                        return null
-                    }
-                Media(vlc, fd)
-            } else if (sourceUrl.startsWith("/")) {
-                Media(vlc, Uri.fromFile(File(sourceUrl)))
-            } else {
-                Media(vlc, Uri.parse(sourceUrl))
-            }
-        } catch (e: Exception) {
-            lastError = "impossibile aprire la sorgente (${e.message})"
-            stopLocked()
-            return null
-        }
-        val isLocal = sourceUrl.startsWith("content://") || sourceUrl.startsWith("/") ||
-            sourceUrl.startsWith("file:")
-        activeScaleNeeded = mode == TranscodeMode.TRANSCODE &&
-            probe != null && probe.width > 854 && probe.width > 0
-        activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
-        val audioIdx = probe?.preferredAudioOrder ?: 0
+        val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
 
-        media?.apply {
-            setHWDecoderEnabled(useHwDecode, false)
-            if (isLocal) {
-                addOption(":file-caching=2000")
-                addOption(":demux=avformat")
-                addOption(":avi-index=2")
-            } else {
-                addOption(":network-caching=3000")
+        val newEngine = HardwareTranscodeEngine(
+            context = appCtx,
+            sourceUrl = sourceUrl,
+            mode = mode,
+            startSeconds = startSeconds,
+            port = port,
+            path = path,
+            onError = { msg ->
+                Log.w(TAG, "Errore transcodifica hardware: $msg")
+                lastError = msg
+                isTranscoding = false
             }
-            addOption(":no-spu")
-            addOption(":no-sout-all")
-            addOption(":audio-language=ita,it,italiano")
-            addOption(":audio-track=$audioIdx")
-            if (startSeconds > 0) addOption(":start-time=$startSeconds")
-            addOption(soutChain(mode, ip, port, probe))
-        }
-        player = MediaPlayer(vlc)
-        player?.setEventListener { event ->
-            when (event.type) {
-                MediaPlayer.Event.EncounteredError -> {
-                    if (useHwDecode) {
-                        Log.w(TAG, "Decode HW fallito su questo HEVC: riprovo in software...")
-                        Thread {
-                            start(appCtx, sourceUrl, mode, startSeconds, allowHw = false)
-                        }.start()
-                    } else {
-                        Log.w(TAG, "Errore durante la conversione in tempo reale")
-                        lastError = "il motore non è riuscito a convertire questo contenuto"
-                        isTranscoding = false
-                    }
-                }
-            }
-        }
-        player?.media = media
-        player?.play()
-
-        waitForPortReady(ip, port, 2500L)
+        )
+        newEngine.start()
+        engine = newEngine
 
         activeMode = mode
         activeSourceUrl = sourceUrl
         activeContext = appCtx
         activeStartSeconds = startSeconds
-        outPort = port
-        outPath = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
         isTranscoding = true
-        val internalUrl = "http://$ip:$port/$outPath"
-        val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
-        streamUrl = publicUrl
-        Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (da $internalUrl, hw=$useHwDecode, track=$audioIdx)")
-        return publicUrl
-    }
 
-    private fun waitForPortReady(ip: String, port: Int, timeoutMs: Long) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                java.net.Socket().use { s ->
-                    s.connect(java.net.InetSocketAddress(ip, port), 150)
-                    return
-                }
-            } catch (_: Exception) {
-                try { Thread.sleep(100) } catch (_: Exception) { return }
-            }
-        }
+        val internalUrl = "http://127.0.0.1:$port/$path"
+        val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, path)
+        streamUrl = publicUrl
+        Log.i(TAG, "${mode.name} hardware avviato via proxy → $publicUrl (da $internalUrl, start=${startSeconds}s)")
+        return publicUrl
     }
 
     @Synchronized
@@ -322,38 +221,10 @@ object CastTranscoder {
         val src = activeSourceUrl
         val mode = activeMode
         if (ctx == null || src == null || mode == null) return null
-        return start(ctx, src, mode, startSeconds, allowHw = useHwDecode)
+        return start(ctx, src, mode, startSeconds)
     }
 
     fun currentMode(): TranscodeMode? = activeMode
-
-    private fun isAudioNeedingTranscode(audioMime: String?): Boolean = when (audioMime) {
-        "audio/vnd.dts", "audio/dts", "audio/eac3", "audio/truehd" -> true
-        else -> false
-    }
-
-    private fun soutChain(mode: TranscodeMode, ip: String, port: Int, probe: MediaProbeInfo?): String {
-        val sb = StringBuilder(":sout=#transcode{")
-        when (mode) {
-            TranscodeMode.TRANSCODE -> {
-                sb.append("vcodec=h264,vb=1800")
-                if (activeScaleNeeded && probe != null) {
-                    val scaled = (probe.height * 854.0 / probe.width).toInt().coerceAtLeast(2)
-                    val even = if (scaled % 2 == 0) scaled else scaled + 1
-                    sb.append(",width=845,height=").append(even)
-                }
-                sb.append(",fps=24")
-                sb.append(",acodec=mp4a,ab=192,channels=2,samplerate=48000,afilter=normvol")
-            }
-            TranscodeMode.REMUX -> {
-                sb.append("vcodec=copy,acodec=")
-                    .append(if (activeAudioToAac) "mp4a,ab=192,channels=2,samplerate=48000,afilter=normvol" else "copy")
-            }
-        }
-        val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
-        sb.append("}:http{mux=ts,dst=").append(ip).append(':').append(port).append('/').append(path).append('}')
-        return sb.toString()
-    }
 
     private fun findFreePort(): Int? {
         for (p in 8210 until 8250) {
@@ -368,22 +239,15 @@ object CastTranscoder {
         }
         return null
     }
+
     @Synchronized
     fun stop() {
         stopLocked()
     }
 
     private fun stopLocked() {
-        try { player?.setEventListener(null) } catch (_: Exception) {}
-        try { player?.stop() } catch (_: Exception) {}
-        try { player?.release() } catch (_: Exception) {}
-        try { media?.release() } catch (_: Exception) {}
-        try { libVLC?.release() } catch (_: Exception) {}
-        player = null
-        media = null
-        libVLC = null
-        try { pfd?.close() } catch (_: Exception) {}
-        pfd = null
+        try { engine?.stop() } catch (_: Exception) {}
+        engine = null
         isTranscoding = false
         streamUrl = null
         activeMode = null
