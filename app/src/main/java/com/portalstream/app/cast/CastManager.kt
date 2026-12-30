@@ -232,7 +232,9 @@ object CastManager {
     ): Boolean {
         val appCtx = context.applicationContext
         pendingLoad = {
-            val url = CastTranscoder.start(appCtx, sourceUrl, TranscodeMode.TRANSCODE)
+            val url = CastTranscoder.start(
+                appCtx, sourceUrl, TranscodeMode.TRANSCODE, forChromecast = true
+            )
             if (url != null) {
                 isTranscodeCast = true
                 loadCurrentContent(url, title, posterUrl)
