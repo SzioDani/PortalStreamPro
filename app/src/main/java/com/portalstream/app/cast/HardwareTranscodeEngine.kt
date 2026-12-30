@@ -36,13 +36,13 @@ class HardwareTranscodeEngine(
 
     fun start() {
         running.set(true)
+        val server = ServerSocket(port).apply {
+            reuseAddress = true
+            soTimeout = 15_000
+        }
+        serverSocket = server
         workerThread = Thread {
             try {
-                val server = ServerSocket(port).apply {
-                    reuseAddress = true
-                    soTimeout = 10_000
-                }
-                serverSocket = server
                 val client: Socket = server.accept()
                 client.tcpNoDelay = true
                 client.soTimeout = 15_000
@@ -169,9 +169,7 @@ class HardwareTranscodeEngine(
             val srcW = vFormat.getInteger(MediaFormat.KEY_WIDTH)
             val srcH = vFormat.getInteger(MediaFormat.KEY_HEIGHT)
 
-            val needTranscodeVideo = (mode == TranscodeMode.TRANSCODE) ||
-                (inVideoMime != "video/avc")
-
+            val needTranscodeVideo = true
             val outW = if (needTranscodeVideo && srcW > 1280) 1280 else srcW
             val outH = if (needTranscodeVideo && srcW > 1280) {
                 val scaled = (srcH * 1280.0 / srcW).toInt().coerceAtLeast(2)
@@ -490,4 +488,3 @@ class HardwareTranscodeEngine(
         return written
     }
 }
-
