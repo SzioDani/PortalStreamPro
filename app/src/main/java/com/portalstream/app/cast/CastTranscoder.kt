@@ -166,6 +166,11 @@ object CastTranscoder {
     private var activeStartSeconds: Double = 0.0
     private var activeScaleNeeded: Boolean = false
     private var activeAudioToAac: Boolean = false
+    // v10 FIX: restart() deve ricordare SE la sessione era HLS (Chromecast) o
+    // TS via proxy (DLNA): finora il flag si perdeva e un seek su una sessione
+    // Chromecast transcodificata ricadeva nella catena TS per DLNA, con il
+    // receiver che si trovava davanti un flusso del tipo sbagliato.
+    private var activeForChromecast: Boolean = false
     private var outPort: Int = 0
     private var outPath: String = "stream.ts"
 
@@ -285,6 +290,7 @@ object CastTranscoder {
         activeSourceUrl = sourceUrl
         activeContext = appCtx
         activeStartSeconds = startSeconds
+        activeForChromecast = forChromecast
         outPort = port
         isTranscoding = true
 
@@ -334,10 +340,23 @@ object CastTranscoder {
         val src = activeSourceUrl
         val mode = activeMode
         if (ctx == null || src == null || mode == null) return null
-        return start(ctx, src, mode, startSeconds)
+        // v10 FIX: preserva il tipo di uscita della sessione in corso (HLS per
+        // Chromecast / TS via proxy per DLNA) invece di ripartire sempre in DLNA.
+        return start(ctx, src, mode, startSeconds, activeForChromecast)
     }
 
     fun currentMode(): TranscodeMode? = activeMode
+
+    /** v10: URL della sorgente in conversione (serve a capire se il seek è
+     *  possibile: i live del portale non si possono riavvolgere). */
+    fun activeSource(): String? = activeSourceUrl
+
+    /** v10: true se la sessione transcodificata parte da un file locale
+     *  (quindi seek/riavvio a piacere) e non da uno stream live del portale. */
+    fun isActiveSourceLocal(): Boolean {
+        val src = activeSourceUrl ?: return false
+        return src.startsWith("content://") || src.startsWith("file") || src.startsWith("/")
+    }
 
     private fun isAudioNeedingTranscode(audioMime: String?): Boolean = when (audioMime) {
         "audio/vnd.dts", "audio/dts", "audio/eac3", "audio/truehd" -> true
@@ -412,13 +431,16 @@ object CastTranscoder {
         player = null
         media = null
         libVLC = null
-        try  { pfd?.close() } catch (_: Exception) {}
-		pfd = null
-		isTranscoding = false
-		streamUrl = null
-		activeMode = null
-		activeSourceUrl = null
-		activeContext = null
-		activeStartSeconds = 0.0
+        try { pfd?.close() } catch (_: Exception) {}
+        pfd = null
+        isTranscoding = false
+        streamUrl = null
+        activeMode = null
+        activeSourceUrl = null
+        activeContext = null
+        activeStartSeconds = 0.0
+        activeForChromecast = false
+        activeScaleNeeded = false
+        activeAudioToAac = false
     }
 }
