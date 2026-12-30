@@ -16,6 +16,10 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastState
 import com.google.android.gms.cast.framework.CastStateListener
 import com.google.android.gms.common.images.WebImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 object CastManager {
@@ -47,6 +51,17 @@ object CastManager {
     private var stateListener: CastStateListener? = null
     private var appContext: Context? = null
     private var pendingLoad: (() -> Unit)? = null
+
+    // v10: scope per il seek delle sessioni convertite (il riavvio di VLC non
+    // deve mai girare sul thread UI: ci mette 2-4 s tra stop e nuovo avvio).
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Toast sicuro anche da thread in background (il Toast vuole il Looper). */
+    private fun toastMain(msg: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            appContext?.let { Toast.makeText(it, msg, Toast.LENGTH_SHORT).show() }
+        }
+    }
 
     fun initialize(context: Context) {
         if (castContext != null) return
@@ -220,10 +235,12 @@ object CastManager {
     }
     var isTranscodeCast by mutableStateOf(false)
         private set
+    private var transcodeBaseMs = 0L
 
     fun prepareDirectCast() {
         CastTranscoder.stop()
         isTranscodeCast = false
+        transcodeBaseMs = 0L
     }
 
     fun startCastTranscoded(
@@ -237,6 +254,7 @@ object CastManager {
             )
             if (url != null) {
                 isTranscodeCast = true
+                transcodeBaseMs = 0L
                 loadCurrentContent(url, title, posterUrl)
             } else {
                 isTranscodeCast = false
@@ -365,7 +383,10 @@ object CastManager {
             val status = client.mediaStatus ?: return
             isRemotePlaying = (status.playerState == MediaStatus.PLAYER_STATE_PLAYING)
             isRemoteBuffering = (status.playerState == MediaStatus.PLAYER_STATE_BUFFERING)
-            remotePositionMs = status.streamPosition
+            // v10: con la conversione attiva il receiver conta dal proprio avvio:
+            // sommando la base si espone alla UI la posizione REALE del contenuto
+            // (funziona anche per le sessioni normali, dove la base è 0).
+            remotePositionMs = transcodeBaseMs + status.streamPosition
             remoteDurationMs = status.mediaInfo?.streamDuration?.coerceAtLeast(0L) ?: 0L
         } catch (e: Exception) {
             Log.w(TAG, "pollRemoteState: ${e.message}")
@@ -384,6 +405,31 @@ object CastManager {
     fun seekTo(positionMs: Long) { remoteClientOrNull()?.seek(positionMs) }
     fun seekBy(deltaMs: Long) { seekTo((remotePositionMs + deltaMs).coerceAtLeast(0)) }
 
+    fun seekTranscodedBy(deltaMs: Long) {
+        seekTranscodedTo(remotePositionMs + deltaMs)
+    }
+
+    fun seekTranscodedTo(targetMs: Long) {
+        if (!isTranscodeCast) {
+            seekTo(targetMs)
+            return
+        }
+        if (!CastTranscoder.isActiveSourceLocal()) {
+            toastMain("Impossibile saltare su uno stream live")
+            return
+        }
+        val clamped = targetMs.coerceAtLeast(0L)
+        scope.launch {
+            val url = CastTranscoder.restart(clamped / 1000.0) ?: run {
+                toastMain("Salto non riuscito: ${CastTranscoder.lastError ?: "riprova"}")
+                return@launch
+            }
+            transcodeBaseMs = clamped
+            remotePositionMs = clamped
+            loadCurrentContent(url, currentTitle, currentPosterUrl)
+        }
+    }
+
     fun endSession() {
         try {
             castContext?.sessionManager?.endCurrentSession(true)
@@ -392,6 +438,7 @@ object CastManager {
         }
         CastTranscoder.stop()
         isTranscodeCast = false
+        transcodeBaseMs = 0L
         isCasting = false
         isRemotePlaying = false
         isRemoteBuffering = false
@@ -405,6 +452,7 @@ object CastManager {
         stateListener = null
         CastTranscoder.stop()
         isTranscodeCast = false
+        transcodeBaseMs = 0L
         StreamKeepAlive.release()
     }
 }
