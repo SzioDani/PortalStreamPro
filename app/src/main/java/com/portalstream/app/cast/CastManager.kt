@@ -317,7 +317,7 @@ object CastManager {
                 if (url != null) {
                     isTranscodeCast = true
                     transcodeBaseMs = 0L
-                    lastSourceUrl = url
+                    lastSourceUrl = sourceUrl
                     loadCurrentContent(url, title, posterUrl)
                 } else {
                     isTranscodeCast = false
@@ -372,7 +372,7 @@ object CastManager {
             scope.launch {
                 resetSubsState()
                 LocalStreamServer.setVttFile(null)
-                val url = CastTranscoder.start(appCtx, sourceUrl, TranscodeMode.REMUX)
+                val url = CastTranscoder.start(appCtx, sourceUrl, TranscodeMode.REMUX, forChromecast = true)
                 if (url != null) {
                     isTranscodeCast = true
                     transcodeBaseMs = 0L
