@@ -271,7 +271,7 @@ object CastTranscoder {
             // file HEVC (è il caso "solo l'H264 andava"): decodificare in
             // software è più lento ma affidabile, e x264 ultrafast a 960px
             // assorbe la differenza su qualunque telefono degli ultimi anni.
-            setHWDecoderEnabled(false, false)
+            setHWDecoderEnabled(true, false)
             if (isLocal) {
                 addOption(":file-caching=2000")
                 addOption(":demux=avformat")
@@ -475,7 +475,7 @@ object CastTranscoder {
         if (forChromecast) {
             val m3u8Path = File(hlsDir, "stream.m3u8").absolutePath
             val segPattern = File(hlsDir, "seg-######.ts").absolutePath
-            sb.append("}:std{access=livehttp{seglen=3,delsegs=true,numsegs=5,index=")
+            sb.append("}:std{access=livehttp{seglen=3,delsegs=true,numsegs=20,index=")
                 .append(m3u8Path)
                 .append(",index-url=seg-######.ts},mux=ts{use-key-frames},dst=")
                 .append(segPattern)
