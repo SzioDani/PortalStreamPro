@@ -310,13 +310,6 @@ object CastTranscoder {
         streamUrl = publicUrl
         Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (cast=$forChromecast)")
         return publicUrl
-          waitForPortReady(ip, port, 2500L)
-	      outPath = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
-	      val internalUrl = "http://$ip:$port/$outPath"
-	      val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
-	      streamUrl = publicUrl
-	      Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (cast=$forChromecast)")
-	      return publicUrl
         }
     }
 
