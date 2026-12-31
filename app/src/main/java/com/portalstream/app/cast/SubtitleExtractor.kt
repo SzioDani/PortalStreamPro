@@ -97,17 +97,29 @@ object SubtitleExtractor {
         return String.format(java.util.Locale.US, "%02d:%02d:%02d,%03d", h, m, s, milli)
     }
 
-    fun buildSrtFromCues(context: Context, cues: List<SubtitleCue>, syncOffsetMs: Int): File? {
-        return writeSubtitleFile(context, "opensubs.srt", buildSubtitleBody(cues, syncOffsetMs, vtt = false))
+    fun buildSrtFromCues(
+        context: Context,
+        cues: List<SubtitleCue>,
+        syncOffsetMs: Int,
+        hexColor: String? = null
+    ): File? {
+        return writeSubtitleFile(
+            context,
+            "opensubs.srt",
+            buildSubtitleBody(cues, syncOffsetMs, vtt = false, hexColor = hexColor)
+        )
     }
 
     fun buildVttFromCues(context: Context, cues: List<SubtitleCue>, syncOffsetMs: Int): File? {
         return writeSubtitleFile(context, "opensubs.vtt", buildSubtitleBody(cues, syncOffsetMs, vtt = true))
     }
 
-    private fun buildSubtitleBody(cues: List<SubtitleCue>, syncOffsetMs: Int, vtt: Boolean): String {
-        // L'overlay locale mostra la battuta quando posMs+offset cade nel cue:
-        // per la TV i tempi vanno quindi spostati di -offset (anticipo>0).
+    private fun buildSubtitleBody(
+        cues: List<SubtitleCue>,
+        syncOffsetMs: Int,
+        vtt: Boolean,
+        hexColor: String? = null
+    ): String {
         val shifted = cues
             .map { it.copy(startMs = it.startMs - syncOffsetMs, endMs = it.endMs - syncOffsetMs) }
             .filter { it.endMs > 0 }
@@ -121,7 +133,13 @@ object SubtitleExtractor {
                 .append(" --> ")
                 .append(subTimestamp(cue.endMs, vtt))
                 .append('\n')
-            sb.append(cue.text.replace(HTML_TAG_REGEX, "").trim()).append("\n\n")
+            val cleanText = cue.text.replace(HTML_TAG_REGEX, "").trim()
+            val formattedText = if (!vtt && !hexColor.isNullOrBlank()) {
+                "<font color=\"$hexColor\">$cleanText</font>"
+            } else {
+                cleanText
+            }
+            sb.append(formattedText).append("\n\n")
         }
         return sb.toString()
     }
