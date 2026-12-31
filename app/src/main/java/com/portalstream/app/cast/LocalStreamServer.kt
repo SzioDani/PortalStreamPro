@@ -277,35 +277,40 @@ object LocalStreamServer {
             }
             
             val hlsDir = hlsFolder
-                 if (hlsDir != null) {
-                     val requestedName = parts[1].substringAfter("/$SERVER_ID/").substringBefore("?")
-                     val targetFile = File(hlsDir, requestedName)
-                     if (!targetFile.canonicalPath.startsWith(hlsDir.canonicalPath) || !targetFile.exists()) {
-                         respondError(client, 404, "HLS Segment Not Found")
-                         return
-                     }
-                     val isM3u8 = requestedName.endsWith(".m3u8", ignoreCase = true)
-                     val mime = if (isM3u8) "application/x-mpegurl" else "video/mp2t"
-                     val len = targetFile.length()
-                     val out = client.getOutputStream()
-                     val headers = buildString {
-                         append("HTTP/1.1 200 OK\r\n")
-                         append("Server: PortalStreamPro\r\n")
-                         append("Content-Type: ").append(mime).append("\r\n")
-                         append("Access-Control-Allow-Origin: *\r\n")
-                         append("Content-Length: ").append(len).append("\r\n")
-                         append("Cache-Control: no-store\r\n")
-                         append("Connection: close\r\n\r\n")
-                     }
-                     out.write(headers.toByteArray(Charsets.UTF_8))
-                     if (parts[0] == "GET") {
-                         targetFile.inputStream().use { input ->
-                             copyStream(input, out, len)
-                         }
-                     }
-                     out.flush()
-                     return
-                 }
+            if (hlsDir != null) {
+                val requestedName = parts[1].substringAfter("/$SERVER_ID/").substringBefore("?")
+                val targetFile = File(hlsDir, requestedName)
+                var retries = 0
+                while ((!targetFile.exists() || targetFile.length() == 0L) && retries < 4) {
+                    try { Thread.sleep(150) } catch (_: Exception) { break }
+                    retries++
+                }
+                if (!targetFile.canonicalPath.startsWith(hlsDir.canonicalPath) || !targetFile.exists()) {
+                    respondError(client, 404, "HLS Segment Not Found")
+                    return
+                }
+                val isM3u8 = requestedName.endsWith(".m3u8", ignoreCase = true)
+                val mime = if (isM3u8) "application/x-mpegurl" else "video/mp2t"
+                val len = targetFile.length()
+                val out = client.getOutputStream()
+                val headers = buildString {
+                    append("HTTP/1.1 200 OK\r\n")
+                    append("Server: PortalStreamPro\r\n")
+                    append("Content-Type: ").append(mime).append("\r\n")
+                    append("Access-Control-Allow-Origin: *\r\n")
+                    append("Content-Length: ").append(len).append("\r\n")
+                    append("Cache-Control: no-store\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                out.write(headers.toByteArray(Charsets.UTF_8))
+                if (parts[0] == "GET") {
+                    targetFile.inputStream().use { input ->
+                        copyStream(input, out, len)
+                    }
+                }
+                out.flush()
+                return
+            }
 
             val targetProxy = proxyTargetUrl
             if (targetProxy != null) {
