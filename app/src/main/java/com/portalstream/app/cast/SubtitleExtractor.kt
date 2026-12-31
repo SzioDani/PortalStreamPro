@@ -121,7 +121,7 @@ object SubtitleExtractor {
         hexColor: String? = null
     ): String {
         val shifted = cues
-            .map { it.copy(startMs = it.startMs - syncOffsetMs, endMs = it.endMs - syncOffsetMs) }
+            .map { it.copy(startMs = it.startMs + syncOffsetMs, endMs = it.endMs + syncOffsetMs) }
             .filter { it.endMs > 0 }
             .sortedBy { it.startMs }
         val sb = StringBuilder()
