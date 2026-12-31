@@ -549,7 +549,7 @@ object DlnaManager {
             }
         }
 
-        if (!setOk && kind == StreamKind.DIRECT && sourceUrl != null) {
+        if (!setOk && (kind == StreamKind.DIRECT || kind == StreamKind.REMUX) && sourceUrl != null) {
 		    val ctx = appContext
 		    if (ctx != null) {
 		        val convUrl = CastTranscoder.start(ctx, sourceUrl, TranscodeMode.TRANSCODE)
@@ -879,6 +879,31 @@ object DlnaManager {
 
     fun seekBy(deltaMs: Long) {
         seekTo((remotePositionMs + deltaMs).coerceIn(0L, if (remoteDurationMs > 0) remoteDurationMs else Long.MAX_VALUE))
+    }
+
+    fun selectAudioTrack(audioOrder: Int) {
+        val renderer = currentRenderer ?: return
+        val source = currentSourceUrl ?: return
+        val ctx = appContext ?: return
+        val posMs = remotePositionMs.coerceAtLeast(0L)
+        scope.launch {
+            val mode = if (currentKind == StreamKind.TRANSCODE) TranscodeMode.TRANSCODE else TranscodeMode.REMUX
+            val url = CastTranscoder.start(
+                context = ctx,
+                sourceUrl = source,
+                mode = mode,
+                startSeconds = posMs / 1000.0,
+                forChromecast = false,
+                audioTrackOverride = audioOrder
+            )
+            if (url != null) {
+                currentKind = if (mode == TranscodeMode.TRANSCODE) StreamKind.TRANSCODE else StreamKind.REMUX
+                currentStreamUrl = url
+                dlnaBaseMs = posMs
+                remotePositionMs = posMs
+                reissueCurrent(renderer, url)
+            }
+        }
     }
 
     /** Interrompe la trasmissione: comando Stop al renderer + reset dello stato. */
