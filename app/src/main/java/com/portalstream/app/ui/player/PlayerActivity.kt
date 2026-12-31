@@ -884,7 +884,7 @@ class PlayerActivity : ComponentActivity() {
                     vlcManager.mediaPlayer?.time ?: 0L
                 }
                 currentSubtitleText = OpenSubtitlesManager.findActiveText(
-                    activeSubtitleCues, posMs + subtitleSyncOffsetMs
+                    activeSubtitleCues, posMs - subtitleSyncOffsetMs
                 )
                 delay(180)
             }
@@ -1661,7 +1661,7 @@ class PlayerActivity : ComponentActivity() {
                                 // col DLNA e solo per le tracce estraibili dal file).
                                 val ccCastingLocalFile = (DlnaManager.isDlnaCasting || CastManager.isCasting) &&
                                     (isLocalFile || isTorrent)
-                                if (ccCastingLocalFile) {
+                                if (false) {
                                     IconButton(onClick = { showDlnaSubsDialog = true }) {
                                         val subsOn = if (DlnaManager.isDlnaCasting)
                                             DlnaManager.activeSubsLabel != null
