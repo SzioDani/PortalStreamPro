@@ -548,6 +548,19 @@ object DlnaManager {
                 setOk = true
             }
         }
+
+        if (!setOk && kind == StreamKind.DIRECT && sourceUrl != null) {
+		    val ctx = appContext
+		    if (ctx != null) {
+		        val convUrl = CastTranscoder.start(ctx, sourceUrl, TranscodeMode.TRANSCODE)
+		        if (convUrl != null) {
+		            return@withContext connectAndPlay(
+		                rendererId, convUrl, title, sourceUrl, StreamKind.TRANSCODE, probe, subsUrl, false
+		            )
+		        }
+		    }
+        }
+        
         if (!setOk) {
             Log.e(TAG, "SetAVTransportURI rifiutato da ${renderer.name}: $lastDlnaError")
             StreamKeepAlive.release()
@@ -633,10 +646,6 @@ object DlnaManager {
         converted: Boolean,
         sink: List<String>
     ): String {
-        sink.firstOrNull { entry ->
-            val parts = entry.split(":")
-            parts.size >= 3 && parts[2].equals(mime, ignoreCase = true)
-        }?.let { return it }
         // v11 FIX SEEK NETCAST (parte 3 di 3): OP=11 = seek per BYTE (b=1) e per
         // TEMPO (a=1), perché adesso il LocalStreamServer onora ENTRAMBI:
         //  - byte-Range sui file diretti (già dalla v8);
