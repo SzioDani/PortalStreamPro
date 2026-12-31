@@ -687,7 +687,64 @@ object CastManager {
             Log.w(TAG, "disableSubtitleTrack: ${e.message}")
         }
     }
+    
+    fun selectAudioTrack(audioOrder: Int) {
+        val src = lastSourceUrl ?: return
+        val ctx = appContext ?: return
+        val targetMs = remotePositionMs.coerceAtLeast(0L)
+        scope.launch {
+            val mode = CastTranscoder.currentMode() ?: TranscodeMode.TRANSCODE
+            val url = CastTranscoder.start(
+                context = ctx,
+                sourceUrl = src,
+                mode = mode,
+                startSeconds = targetMs / 1000.0,
+                forChromecast = true,
+                audioTrackOverride = audioOrder
+            )
+            if (url != null) {
+                isTranscodeCast = true
+                transcodeBaseMs = targetMs
+                remotePositionMs = targetMs
+                loadCurrentContent(url, currentTitle, currentPosterUrl, currentVttUrl, currentVttLabel)
+            } else {
+                toastMain("Cambio traccia audio non riuscito")
+            }
+        }
+    }
 
+    fun applySubtitleStyle(styleId: String, sizeScale: Float) {
+        val client = remoteClientOrNull() ?: return
+        try {
+            val fgColor = when (styleId) {
+                "yellow" -> android.graphics.Color.parseColor("#FFFFEA00")
+                "cyan" -> android.graphics.Color.parseColor("#FF00E5FF")
+                "green" -> android.graphics.Color.parseColor("#FF00E676")
+                else -> android.graphics.Color.WHITE
+            }
+            val bgColor = if (styleId == "box") {
+                android.graphics.Color.parseColor("#CC000000")
+            } else {
+                android.graphics.Color.TRANSPARENT
+            }
+            val edgeType = if (styleId == "box") {
+                com.google.android.gms.cast.TextTrackStyle.EDGE_TYPE_NONE
+            } else {
+                com.google.android.gms.cast.TextTrackStyle.EDGE_TYPE_DROP_SHADOW
+            }
+            val trackStyle = com.google.android.gms.cast.TextTrackStyle().apply {
+                foregroundColor = fgColor
+                backgroundColor = bgColor
+                this.edgeType = edgeType
+                edgeColor = android.graphics.Color.BLACK
+                fontScale = sizeScale.coerceIn(0.75f, 1.75f)
+            }
+            client.setTextTrackStyle(trackStyle)
+        } catch (e: Exception) {
+            Log.w(TAG, "applySubtitleStyle: ${e.message}")
+        }
+    }
+    
     fun endSession() {
         try {
             castContext?.sessionManager?.endCurrentSession(true)
