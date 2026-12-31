@@ -70,8 +70,8 @@ object SubtitleExtractor {
                 var idx = 1
                 for ((startUs, endUs, text) in cues) {
                     sb.append(idx++).append('\n')
-                    sb.append(srtTimestamp(startUs / 1000)).append(" --> ")
-                        .append(srtTimestamp(endUs / 1000)).append('\n')
+                    sb.append(srtTimestamp(startUs)).append(" --> ")
+                        .append(srtTimestamp(endUs)).append('\n')
                     sb.append(text).append("\n\n")
                 }
                 fos.write(sb.toString().toByteArray(Charsets.UTF_8))
