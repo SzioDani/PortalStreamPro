@@ -245,17 +245,17 @@ object CastTranscoder {
         val isLocal = sourceUrl.startsWith("content://") || sourceUrl.startsWith("/") ||
             sourceUrl.startsWith("file:")
         activeScaleNeeded = mode == TranscodeMode.TRANSCODE &&
-            probe != null && probe.width > 960 && probe.width > 0
-        activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
-        val audioIdx = audioTrackOverride ?: probe?.preferredAudioOrder ?: 0
+          probe != null && probe.width > 854 && probe.width > 0
+      activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
+      val audioIdx = audioTrackOverride ?: probe?.preferredAudioOrder ?: 0
 
-        val hlsDir = File(appCtx.cacheDir, "cast_hls").apply {
-            if (exists()) deleteRecursively()
-            mkdirs()
-        }
+      val hlsDir = File(appCtx.cacheDir, "cast_hls").apply {
+          if (exists()) deleteRecursively()
+          mkdirs()
+      }
 
-        media?.apply {
-            setHWDecoderEnabled(true, false)
+      media?.apply {
+          setHWDecoderEnabled(false, false)
             if (isLocal) {
                 addOption(":file-caching=2000")
                 addOption(":demux=avformat")
@@ -303,27 +303,20 @@ object CastTranscoder {
             return null
         }
 
-        if (forChromecast) {
-            val m3u8File = File(hlsDir, "stream.m3u8")
-            waitForFileReady(m3u8File, 8000L)
-            if (!m3u8File.exists() || m3u8File.length() <= 30L) {
-                lastError = "il flusso HLS non è stato creato in tempo"
-                Log.w(TAG, "m3u8 assente dopo l'attesa: conversione non consegnata")
-                stopLocked()
-                return null
-            }
-            val publicUrl = LocalStreamServer.serveHlsFolder(hlsDir, "stream.m3u8")
-            streamUrl = publicUrl
-            Log.i(TAG, "TRANSCODE HLS avviato per Chromecast → $publicUrl")
-            return publicUrl
-        } else {
-            waitForPortReady(ip, port, 2500L)
-            outPath = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
-            val internalUrl = "http://$ip:$port/$outPath"
-            val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
-            streamUrl = publicUrl
-            Log.i(TAG, "${mode.name} DLNA avviato via proxy → $publicUrl")
-            return publicUrl
+        waitForPortReady(ip, port, 2500L)
+        outPath = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
+        val internalUrl = "http://$ip:$port/$outPath"
+        val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
+        streamUrl = publicUrl
+        Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (cast=$forChromecast)")
+        return publicUrl
+          waitForPortReady(ip, port, 2500L)
+	      outPath = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
+	      val internalUrl = "http://$ip:$port/$outPath"
+	      val publicUrl = LocalStreamServer.proxyTranscode(internalUrl, outPath)
+	      streamUrl = publicUrl
+	      Log.i(TAG, "${mode.name} avviato via proxy → $publicUrl (cast=$forChromecast)")
+	      return publicUrl
         }
     }
 
@@ -405,32 +398,22 @@ object CastTranscoder {
         val sb = StringBuilder(":sout=#transcode{")
         when (mode) {
             TranscodeMode.TRANSCODE -> {
-                sb.append("vcodec=h264,vb=2500")
-                if (activeScaleNeeded && probe != null) {
-                    val scaled = (probe.height * 960.0 / probe.width).toInt().coerceAtLeast(2)
-                    val even = if (scaled % 2 == 0) scaled else scaled + 1
-                    sb.append(",width=960,height=").append(even)
-                }
-             
-                sb.append(",acodec=mp4a,ab=192,channels=2,samplerate=48000")
-            }
-            TranscodeMode.REMUX -> {
-                sb.append("vcodec=copy,acodec=")
-                    .append(if (activeAudioToAac) "mp4a,ab=192,channels=2,samplerate=48000" else "copy")
-            }
-        }
-        if (forChromecast) {
-            val m3u8Path = File(hlsDir, "stream.m3u8").absolutePath
-            val segPattern = File(hlsDir, "seg-######.ts").absolutePath
-            sb.append("}:std{access=livehttp{seglen=3,delsegs=true,numsegs=20,index=")
-                .append(m3u8Path)
-                .append(",index-url=seg-######.ts},mux=ts{use-key-frames},dst=")
-                .append(segPattern)
-                .append('}')
-        } else {
-            val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
-            sb.append("}:http{mux=ts,dst=").append(ip).append(':').append(port).append('/').append(path).append('}')
-        }
+              sb.append("vcodec=h264,vb=1800")
+              if (activeScaleNeeded && probe != null) {
+                  val scaled = (probe.height * 854.0 / probe.width).toInt().coerceAtLeast(2)
+                  val even = if (scaled % 2 == 0) scaled else scaled + 1
+                  sb.append(",width=854,height=").append(even)
+              }
+              sb.append(",fps=25")
+              sb.append(",acodec=mp4a,ab=160,channels=2,samplerate=48000")
+          }
+          TranscodeMode.REMUX -> {
+              sb.append("vcodec=copy,acodec=")
+                  .append(if (activeAudioToAac) "mp4a,ab=192,channels=2,samplerate=48000" else "copy")
+          }
+      }
+      val path = if (mode == TranscodeMode.TRANSCODE) "stream.ts" else "video.ts"
+      sb.append("}:http{mux=ts,dst=").append(ip).append(':').append(port).append('/').append(path).append('}')
         return sb.toString()
     }
 
