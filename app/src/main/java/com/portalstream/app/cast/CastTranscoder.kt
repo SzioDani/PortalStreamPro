@@ -53,7 +53,6 @@ data class MediaProbeInfo(
 )
 
 object MediaProbe {
-
     fun probe(context: Context, url: String): MediaProbeInfo? {
         if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("rt")) return null
         val extractor = MediaExtractor()
@@ -152,29 +151,20 @@ enum class TranscodeMode {
 }
 
 object CastTranscoder {
-
     private const val TAG = "CastTranscoder"
-
     private var libVLC: LibVLC? = null
     private var player: MediaPlayer? = null
     private var media: Media? = null
     private var pfd: ParcelFileDescriptor? = null
-
     private var activeMode: TranscodeMode? = null
     private var activeSourceUrl: String? = null
     private var activeContext: Context? = null
     private var activeStartSeconds: Double = 0.0
-    // v11: durata REALE del contenuto in conversione (dalla sonda): serve al
-    // LocalStreamServer per rispondere alle richieste TimeSeekRange.dlna.org
-    // delle TV ("npt=X-Y/Z") senza dover rilanciare la sonda per ogni seek.
     private var activeDurationMs: Long = 0L
     private var activeScaleNeeded: Boolean = false
     private var activeAudioToAac: Boolean = false
-    // v10 FIX: restart() deve ricordare SE la sessione era HLS (Chromecast) o
-    // TS via proxy (DLNA): finora il flag si perdeva e un seek su una sessione
-    // Chromecast transcodificata ricadeva nella catena TS per DLNA, con il
-    // receiver che si trovava davanti un flusso del tipo sbagliato.
     private var activeForChromecast: Boolean = false
+    private var activeAudioOrder: Int? = null
     private var outPort: Int = 0
     private var outPath: String = "stream.ts"
 
@@ -192,6 +182,7 @@ object CastTranscoder {
         mode: TranscodeMode,
         startSeconds: Double = 0.0,
         forChromecast: Boolean = false
+        audioTrackOverride: Int? = null
     ): String? {
         stopLocked()
         val appCtx = context.applicationContext
@@ -211,11 +202,10 @@ object CastTranscoder {
             add("--no-spu")
             add("--no-osd")
             add("--no-sout-all")
-            add("--audio-language=ita,it,italiano")
+            if (audioTrackOverride == null) {
+                add("--audio-language=ita,it,italiano")
+            }
             if (mode == TranscodeMode.TRANSCODE) {
-                // v11: ultrafast+zerolatency restano (il telefono deve convertire
-                // in tempo reale), ma vb 2500 (era 1800: troppo infangato sui
-                // TV grandi) e vbv 3000 (era 2000: strozzava il flusso).
                 add("--sout-x264-preset=ultrafast")
                 add("--sout-x264-tune=zerolatency")
                 add("--sout-x264-keyint=48")
@@ -257,7 +247,7 @@ object CastTranscoder {
         activeScaleNeeded = mode == TranscodeMode.TRANSCODE &&
             probe != null && probe.width > 960 && probe.width > 0
         activeAudioToAac = mode == TranscodeMode.REMUX && isAudioNeedingTranscode(probe?.audioMime)
-        val audioIdx = probe?.preferredAudioOrder ?: 0
+        val audioIdx = audioTrackOverride ?: probe?.preferredAudioOrder ?: 0
 
         val hlsDir = File(appCtx.cacheDir, "cast_hls").apply {
             if (exists()) deleteRecursively()
@@ -265,12 +255,6 @@ object CastTranscoder {
         }
 
         media?.apply {
-            // v11 FIX TRANSCODIFICA: decodifica SOFTWARE per la conversione.
-            // Con setHWDecoderEnabled(true) MediaCodec entra nella pipeline di
-            // transcode e su molti telefonini muore senza rumore proprio sui
-            // file HEVC (è il caso "solo l'H264 andava"): decodificare in
-            // software è più lento ma affidabile, e x264 ultrafast a 960px
-            // assorbe la differenza su qualunque telefono degli ultimi anni.
             setHWDecoderEnabled(true, false)
             if (isLocal) {
                 addOption(":file-caching=2000")
@@ -281,7 +265,9 @@ object CastTranscoder {
             }
             addOption(":no-spu")
             addOption(":no-sout-all")
-            addOption(":audio-language=ita,it,italiano")
+            if (audioTrackOverride == null) {
+                addOption(":audio-language=ita,it,italiano")
+            }
             addOption(":audio-track=$audioIdx")
             if (startSeconds > 0) addOption(":start-time=$startSeconds")
             addOption(soutChain(mode, ip, port, probe, forChromecast, hlsDir))
@@ -305,19 +291,11 @@ object CastTranscoder {
         activeStartSeconds = startSeconds
         activeDurationMs = probe?.durationMs ?: 0L
         activeForChromecast = forChromecast
+        activeAudioOrder = audioTrackOverride
+        
         outPort = port
         isTranscoding = true
-
-        // v11 FIX TRANSCODIFICA (il problema "sull'unico file H264 che va, gli
-        // altri no"): PRIMA di consegnare l'URL al Chromecast o al proxy DLNA si
-        // verifica che la pipeline giri DAVVERO. La v10 dava per buono un URL
-        // dopo 2,5-4 s di attesa anche se VLC era morto sul nascere (HEVC):
-        // il receiver riceveva un 404 sul file .m3u8 e la TV un flusso vuoto,
-        // senza NESSUN errore mostrato all'utente. Ora:
-        //  - VLC morto (EncounteredError) → errore immediato, niente URL morto;
-        //  - VLC che non parte mai (file illeggibile/codec impossibile) → dopo
-        //    9 s l'errore "la conversione non parte", con fallback gestiti dai
-        //    chiamanti (startDlnaSmart / dialog "risky" del Cast).
+        
         if (!waitForPipelineMoving(9000L)) {
             val err = lastError ?: "la conversione non sta producendo dati"
             Log.w(TAG, "Pipeline non avviata: $err")
@@ -327,8 +305,6 @@ object CastTranscoder {
 
         if (forChromecast) {
             val m3u8File = File(hlsDir, "stream.m3u8")
-            // v11: la playlist DEVE esistere prima di servirla: prima si aspettava
-            // 4 s e poi si consegnava l'URL comunque → 404 silenzioso al receiver.
             waitForFileReady(m3u8File, 8000L)
             if (!m3u8File.exists() || m3u8File.length() <= 30L) {
                 lastError = "il flusso HLS non è stato creato in tempo"
@@ -359,18 +335,6 @@ object CastTranscoder {
         }
     }
 
-    /**
-     * v11 — Verifica che la pipeline VLC stia davvero girando prima di
-     * consegnare l'URL al receiver/TV. Due modalità di morte silenziosa:
-     *  - VLC emette EncounteredError subito (decoder mancante, file rotto,
-     *    decodifica hw incompatibile): il listener azzera [isTranscoding]
-     *    → qui si torna false SUBITO, senza aspettare il timeout;
-     *  - VLC non esce mai dallo stato di apertura (rema fermo senza "suonare"):
-     *    dopo [timeoutMs] si arrende anche lui.
-     * Un VLC in stato "playing" sta spingendo byte nel sout: sufficiente.
-     * (getTime() durante il sout non è affidabile su tutte le build: NON lo
-     * usiamo come condizione, per non bocciare conversioni in realtà buone.)
-     */
     private fun waitForPipelineMoving(timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
@@ -409,31 +373,17 @@ object CastTranscoder {
         val src = activeSourceUrl
         val mode = activeMode
         if (ctx == null || src == null || mode == null) return null
-        // v10 FIX: preserva il tipo di uscita della sessione in corso (HLS per
-        // Chromecast / TS via proxy per DLNA) invece di ripartire sempre in DLNA.
-        return start(ctx, src, mode, startSeconds, activeForChromecast)
+        return start(ctx, src, mode, startSeconds, activeForChromecast, activeAudioOrder)
     }
 
     fun currentMode(): TranscodeMode? = activeMode
-
-    /** v10: URL della sorgente in conversione (serve a capire se il seek è
-     *  possibile: i live del portale non si possono riavvolgere). */
     fun activeSource(): String? = activeSourceUrl
-
-    /** v11: posizione (secondi) da cui è partita la conversione corrente.
-     * La usa il LocalStreamServer per decidere se una richiesta
-     * TimeSeekRange.dlna.org della TV richiede un riavvio o è già lì. */
-    fun activeStartPositionSeconds(): Double = activeStartSeconds
-
-    /** v11: durata in secondi del contenuto locale in conversione (0 se live
-     * o sconosciuta): va nell'header TimeSeekRange.dlna.org "npt=X-Y/Z". */
+    fun activeStartPositionSeconds(): Double = activeStartSeconds 
     fun activeDurationSeconds(): Double {
         if (!isActiveSourceLocal()) return 0.0
         return activeDurationMs / 1000.0
     }
 
-    /** v10: true se la sessione transcodificata parte da un file locale
-     *  (quindi seek/riavvio a piacere) e non da uno stream live del portale. */
     fun isActiveSourceLocal(): Boolean {
         val src = activeSourceUrl ?: return false
         return src.startsWith("content://") || src.startsWith("file") || src.startsWith("/")
@@ -461,10 +411,7 @@ object CastTranscoder {
                     val even = if (scaled % 2 == 0) scaled else scaled + 1
                     sb.append(",width=960,height=").append(even)
                 }
-                // v11: RIMOSSO ",fps=24" — forzare 24 fps su contenuti 23,976
-                // (praticamente tutti i film) allungava i PTS video rispetto
-                // all'audio e produceva un desync che cresceva col durare del
-                // film (~7 s su 2 ore). VLC mantiene l'fps della sorgente.
+             
                 sb.append(",acodec=mp4a,ab=192,channels=2,samplerate=48000")
             }
             TranscodeMode.REMUX -> {
@@ -525,6 +472,7 @@ object CastTranscoder {
         activeStartSeconds = 0.0
         activeDurationMs = 0L
         activeForChromecast = false
+        activeAudioOrder = null
         activeScaleNeeded = false
         activeAudioToAac = false
     }
