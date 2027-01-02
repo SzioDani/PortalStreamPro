@@ -82,6 +82,9 @@ dependencies {
     // ICONE LOTTIE
     implementation("com.airbnb.android:lottie-compose:6.4.0")
 
+    // FFmpeg per transcodifica hardware H.264/AAC -> HLS (Chromecast) e MPEG-TS (DLNA)
+    implementation("com.moizhassan.ffmpeg:ffmpeg-kit-16kb:6.0.0")
+
      // Motore multimediale nativo LibVLC
     implementation("org.videolan.android:libvlc-all:3.6.0")
 
